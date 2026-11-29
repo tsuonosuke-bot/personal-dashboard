@@ -474,3 +474,19 @@ test("不正な組み合わせ、古いWant、異なるOriginを拒否する", a
     globalThis.fetch = originalFetch;
   }
 });
+
+test("Habitsは廃止した（#363）: 習慣への振り分けと、習慣以外への頻度の指定はDBへ送らず断る", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    throw new Error(`Unexpected request: ${input}`);
+  };
+  try {
+    const habit = await routeEndpoint({ request: request(body({ intent: "continue", destination: "habit", cadence: "daily" })), env });
+    assert.equal(habit.status, 400);
+    assert.deepEqual(await habit.json(), { error: "Habitsは廃止したため、習慣には振り分けられません。" });
+    const cadence = await routeEndpoint({ request: request(body({ cadence: "daily" })), env });
+    assert.equal(cadence.status, 400);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

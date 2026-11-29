@@ -52,8 +52,10 @@ select pg_temp.check((select r.status='created' and r.target_url='/writing/?id='
   from want_routes r join wants w on w.id=r.want_id join writing_topics t on t.source_route_id=r.id where r.idempotency_key='00000000-0000-4000-8000-000000000003'), 'writing');
 select pg_temp.check((select result='Writingへ振り分け' from idea_inbox where id=(select id from t_ids where name='writing')), 'writing inbox');
 select pg_temp.expect_error(format($q$select route_inbox_item(%s,'habit','{"expected":{"content":"inbox habit\n2行目"},"title":"習慣"}','00000000-0000-4000-8000-000000000004')$q$, (select id from t_ids where name='habit')), 'INBOX_ROUTE_INVALID');
-select route_inbox_item((select id from t_ids where name='habit'), 'habit', '{"expected":{"content":"inbox habit\n2行目"},"title":"習慣","cadence":"weekly"}', '00000000-0000-4000-8000-000000000004') is not null;
-select pg_temp.check((select h.cadence='weekly' and h.status='active' and r.intent='continue' from want_routes r join habits h on h.source_route_id=r.id where r.idempotency_key='00000000-0000-4000-8000-000000000004'), 'habit');
+-- Habitsは廃止した（#363）: 頻度を付けても新しい「習慣」は断り、契約の出口一覧にも出さない
+select pg_temp.expect_error(format($q$select route_inbox_item(%s,'habit','{"expected":{"content":"inbox habit\n2行目"},"title":"習慣","cadence":"weekly"}','00000000-0000-4000-8000-000000000004')$q$, (select id from t_ids where name='habit')), 'INBOX_ROUTE_INVALID');
+select pg_temp.check((select status='pending' from idea_inbox where id=(select id from t_ids where name='habit')), 'habit inbox stays pending');
+select pg_temp.check(not (inbox_route_contract() -> 'exits' ? 'habit') and inbox_route_contract() -> 'retired_exits' ? 'habit', 'habit retired in contract');
 select route_inbox_item((select id from t_ids where name='focus'), 'focus', '{"expected":{"content":"inbox focus\n2行目"},"title":"言葉"}', '00000000-0000-4000-8000-000000000005') is not null;
 select pg_temp.check((select f.status='active' and r.status='created' from want_routes r join focus_items f on f.source_route_id=r.id where r.idempotency_key='00000000-0000-4000-8000-000000000005'), 'focus');
 select route_inbox_item((select id from t_ids where name='archive'), 'archive', '{"expected":{"content":"inbox archive\n2行目"},"title":"見送り","intent":"keep"}', '00000000-0000-4000-8000-000000000006') is not null;

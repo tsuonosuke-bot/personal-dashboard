@@ -484,9 +484,9 @@ export function normalizeHub(
       untriagedWants: availability.wants ? untriagedWants.length : null,
       activeProjects: availability.projects ? activeProjects.length : null,
       writingIdeas: availability.writing ? writingIdeas.length : null,
-      activeHabits: availability.habits !== false ? habitOverview?.summary.active ?? 0 : null,
-      completedHabitsToday: availability.habits !== false ? habitOverview?.summary.completedToday ?? 0 : null,
-      remainingHabitsToday: availability.habits !== false ? habitOverview?.summary.remainingToday ?? 0 : null,
+      activeHabits: availability.habits !== false && habitOverview ? habitOverview.summary.active : null,
+      completedHabitsToday: availability.habits !== false && habitOverview ? habitOverview.summary.completedToday : null,
+      remainingHabitsToday: availability.habits !== false && habitOverview ? habitOverview.summary.remainingToday : null,
       activeFocus: availability.focus ? focus.length : null,
     },
     recentExpenses: expenses

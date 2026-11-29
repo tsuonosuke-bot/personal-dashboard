@@ -21,7 +21,6 @@ type Cadence = typeof cadences[number];
 
 const intentSet = new Set<string>(intents);
 const destinationSet = new Set<string>(destinations);
-const cadenceSet = new Set<string>(cadences);
 const allowedDestinations: Record<Intent, ReadonlySet<Destination>> = {
   act: new Set(["calendar", "github"]),
   explore: new Set(["calendar", "knowledge", "writing"]),
@@ -208,10 +207,9 @@ const suggestionSchema = {
           destination: { type: "string", enum: destinations },
           title: { type: "string", description: "A Japanese title, at most 240 characters." },
           detail: { type: "string", description: "Optional detail as a string, at most 2000 characters. Use an empty string when unnecessary." },
-          cadence: { type: "null", description: "Always null. Habits were retired." },
           reason: { type: "string", description: "A concise Japanese reason, at most 400 characters." },
         },
-        required: ["intent", "destination", "title", "detail", "cadence", "reason"],
+        required: ["intent", "destination", "title", "detail", "reason"],
       },
     },
   },
@@ -266,7 +264,7 @@ function normalizeSuggestion(value: unknown): AiTriageSuggestion {
     throw new DashboardError("AI_RESPONSE_INVALID", "AI suggestions were invalid.");
   }
   const suggestions = value.suggestions.map((raw): AiRouteSuggestion => {
-    if (!isPlainObject(raw) || !hasOnlyKeys(raw, ["intent", "destination", "title", "detail", "cadence", "reason"])) {
+    if (!isPlainObject(raw) || !hasOnlyKeys(raw, ["intent", "destination", "title", "detail", "reason"])) {
       throw new DashboardError("AI_RESPONSE_INVALID", "AI route suggestion was invalid.");
     }
     if (typeof raw.intent !== "string" || !intentSet.has(raw.intent) || typeof raw.destination !== "string" || !destinationSet.has(raw.destination)) {
@@ -280,10 +278,9 @@ function normalizeSuggestion(value: unknown): AiTriageSuggestion {
     const title = boundedText(raw.title, 240);
     const detail = typeof raw.detail === "string" && raw.detail.length <= 2_000 ? raw.detail.trim() : null;
     const reason = boundedText(raw.reason, 400);
-    const cadence = raw.cadence === null
-      ? null
-      : typeof raw.cadence === "string" && cadenceSet.has(raw.cadence) ? raw.cadence as Cadence : undefined;
-    if (!title || detail === null || !reason || cadence === undefined || cadence !== null) {
+    // Habitsは廃止した（#363）ので頻度は求めない（cadence を含む古い形は上の hasOnlyKeys で断る）。
+    const cadence: Cadence | null = null;
+    if (!title || detail === null || !reason) {
       throw new DashboardError("AI_RESPONSE_INVALID", "AI route fields were invalid.");
     }
     return { intent, destination, title, detail, cadence, reason };
