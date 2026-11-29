@@ -218,7 +218,7 @@ matching Cloudflare Pages build.
   the `content_version` trigger like `source_note`. Apply this before deploying
   the app build that selects the new column.
 
-- `20261129075000_review_targets.sql` adds `review_targets`: per card, the one
+- `20261129140800_review_targets.sql` adds `review_targets`: per card, the one
   thing its review questions ask (`target` / `answer` / `answer_kind`), the
   owner's standing instruction, and the AI's "several independent facts"
   judgement (`compound`) with the owner's `split_decision`. It adds

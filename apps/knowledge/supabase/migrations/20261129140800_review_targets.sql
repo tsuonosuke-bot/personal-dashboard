@@ -334,7 +334,7 @@ grant execute on function public.withdraw_review_answer(bigint) to service_role;
 grant execute on function public.pick_review_generation_item(uuid) to service_role;
 
 insert into public.dashboard_schema_versions (app_id, migration, updated_at)
-values ('knowledge-dashboard', '20261129075000_review_targets', now())
+values ('knowledge-dashboard', '20261129140800_review_targets', now())
 on conflict (app_id) do update
 set migration = excluded.migration,
     updated_at = excluded.updated_at;
