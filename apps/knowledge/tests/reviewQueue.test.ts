@@ -99,7 +99,8 @@ async function withServices(
         }
         return Response.json(rows);
       }
-      return Response.json(handlers.rpc(rpc[1], body));
+      const result = handlers.rpc(rpc[1], body);
+      return result instanceof Response ? result : Response.json(result);
     }
     if (handlers.rest) return Response.json(handlers.rest(url));
     throw new Error(`unexpected ${url}`);
@@ -1693,5 +1694,23 @@ test("結果待ちのバッチは、送信後に出題設定が変わったカ�
     await generateRoute({ request: manualRequest("/knowledge/api/review-batch/generate"), env });
     assert.deepEqual(record.enqueued.map((item) => item.knowledge_id), [K2]);
     assert.match(String(record.finished.p_note), /送信後に出題設定が変わった/);
+  });
+});
+
+test("アーカイブ済みのカードの出題設定は、404で保存できないと返す", async () => {
+  const params = { id: K1 };
+  await withServices({
+    rpc: (name) => {
+      if (name === "set_review_target") {
+        return new Response(JSON.stringify({ code: "PT404", message: "knowledge not found" }), { status: 404 });
+      }
+      throw new Error(`unexpected rpc ${name}`);
+    },
+  }, async () => {
+    const response = await reviewTargetRoute({
+      request: browserRequest(`/knowledge/api/knowledge/${K1}/review-target`, { target_action: "keep" }, "PUT"),
+      env, params,
+    });
+    assert.equal(response.status, 404);
   });
 });

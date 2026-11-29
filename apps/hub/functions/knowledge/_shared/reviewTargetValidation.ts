@@ -140,7 +140,7 @@ export async function saveTargetEdit(
     p_replace_instruction: edit.instruction !== undefined,
   });
   if (!result.ok) {
-    throw result.response.status === 404
+    throw result.upstreamStatus === 404
       ? new TargetSaveError(404, "このナレッジは見つからないか、アーカイブされています。")
       : new TargetSaveError(502, "出題設定を保存できませんでした。");
   }
