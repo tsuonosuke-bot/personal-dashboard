@@ -17,7 +17,7 @@ const els = {
   toast: $("toast"),
 };
 
-const state = { projects: [], project: null, checkins: [], editing: null, busy: false };
+const state = { projects: [], project: null, checkins: [], insights: undefined, editing: null, busy: false };
 const projectId = (() => {
   const raw = new URLSearchParams(window.location.search).get("id") || "";
   return /^[1-9]\d{0,15}$/.test(raw) ? Number(raw) : null;
@@ -71,7 +71,7 @@ function render() {
     }
     document.title = `${state.project.title} — Projects`;
     els.detailTitle.textContent = state.project.title;
-    els.detailBody.innerHTML = renderProjectDetail(state.project, state.checkins, today);
+    els.detailBody.innerHTML = renderProjectDetail(state.project, state.checkins, today, state.insights);
     return;
   }
   els.detailSection.hidden = true;
@@ -91,6 +91,17 @@ async function loadCheckins() {
   }
 }
 
+// 指標と関連（#366）は遅れてもよいので、Projectの表示を待たせず後から描き足す。
+async function loadInsights() {
+  try {
+    const payload = await projectRequest(`/api/project-insights?projectId=${projectId}`, { credentials: "same-origin", headers: { Accept: "application/json" } }, apiError);
+    state.insights = payload && Array.isArray(payload.metrics) && Array.isArray(payload.related) ? payload : null;
+  } catch {
+    state.insights = null;
+  }
+  if (state.project) render();
+}
+
 async function load() {
   els.refreshButton.disabled = true;
   els.errorState.hidden = true;
@@ -102,6 +113,7 @@ async function load() {
     ]);
     applyPayload(payload);
     render();
+    if (projectId) void loadInsights();
   } catch (error) {
     els.loadingState.hidden = true;
     els.errorMessage.textContent = error instanceof Error ? error.message : "読み込めませんでした。";

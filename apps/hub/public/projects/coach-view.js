@@ -58,7 +58,7 @@ function actionRow(action, today) {
 }
 
 /** @type {typeof import("./coach-view.d.ts").renderProjectDetail} */
-export function renderProjectDetail(project, checkins, today) {
+export function renderProjectDetail(project, checkins, today, insights = undefined) {
   const week = weekActions(project);
   const moves = recentMoves(project);
   const steps = [...(project.milestones || [])].sort((left, right) => left.sortOrder - right.sortOrder || left.id - right.id);
@@ -85,10 +85,50 @@ export function renderProjectDetail(project, checkins, today) {
       <div class="block-head"><h3 id="movesTitle">最近の動き</h3></div>
       ${moves.length ? `<ul class="moves">${moves.map((move) => `<li><small>${escapeHtml(shortDate(move.at.slice(0, 10)))} ${escapeHtml(move.kind)}</small>${escapeHtml(move.label)}</li>`).join("")}</ul>` : `<p class="quiet">まだ動きはありません。</p>`}
     </section>
+    ${project.kind === "accumulate" || insights?.metrics?.length ? `<section class="detail-block" aria-labelledby="metricsTitle">
+      <div class="block-head"><h3 id="metricsTitle">指標（週ごと）</h3></div>
+      ${insights === undefined ? `<p class="quiet">読み込み中…</p>` : insights === null ? `<p class="quiet">指標を読み込めませんでした。</p>` : renderMetrics(insights.metrics)}
+    </section>` : ""}
+    <section class="detail-block" aria-labelledby="relatedTitle">
+      <div class="block-head"><h3 id="relatedTitle">関連（自動）</h3></div>
+      ${insights === undefined ? `<p class="quiet">読み込み中…</p>` : insights === null ? `<p class="quiet">関連を読み込めませんでした。</p>` : renderRelated(insights.related)}
+    </section>
     <section class="detail-block" aria-labelledby="checkinsTitle">
       <div class="block-head"><h3 id="checkinsTitle">確認の履歴</h3></div>
       ${checkins === null ? `<p class="quiet">確認の履歴を読み込めませんでした。</p>`
         : checkins.length ? `<ul class="checkins">${checkins.map((checkin) => `<li><small>${escapeHtml(checkin.checkedOn)}</small><p>${escapeHtml(checkin.summary)}</p>${checkin.decisions ? `<p class="decided">決めたこと: ${escapeHtml(checkin.decisions)}</p>` : ""}</li>`).join("")}</ul>`
         : `<p class="quiet">まだ確認の記録はありません。</p>`}
     </section>`;
+}
+
+const RELATED_LABELS = { inbox: "Inbox", journal: "日記", insight: "示唆", knowledge: "ナレッジ", writing: "Writing" };
+
+function metricValue(metric, week) {
+  if (week.value === null) return "—";
+  if (metric.metric === "quiz_accuracy") return `${Math.round(week.value)}%`;
+  if (metric.metric === "spend") return `¥${Math.round(week.value).toLocaleString("ja-JP")}`;
+  return String(Math.round(week.value));
+}
+
+/** 積み上げ型の指標（#366）。直近の週を大きく、前の週から並べる。 */
+/** @type {typeof import("./coach-view.d.ts").renderMetrics} */
+export function renderMetrics(metrics) {
+  if (!metrics.length) return `<p class="quiet">指標はまだありません。Claudeとの立ち上げで決めます。</p>`;
+  return `<ul class="metrics">${metrics.map((metric) => {
+    const weeks = metric.weeks;
+    const latest = weeks[weeks.length - 1];
+    return `<li><span class="metric-label">${escapeHtml(metric.label)}</span>
+      <b>${escapeHtml(latest ? metricValue(metric, latest) : "—")}</b>
+      <span class="metric-weeks">${weeks.slice(0, -1).map((week) => `<small title="${escapeHtml(week.weekStart)}の週">${escapeHtml(metricValue(metric, week))}</small>`).join("")}</span></li>`;
+  }).join("")}</ul>`;
+}
+
+/** Projectに近いInbox・日記・示唆など（#366）。紐づけは会話で提案→承認するので、ここは見せるだけ。 */
+/** @type {typeof import("./coach-view.d.ts").renderRelated} */
+export function renderRelated(related) {
+  if (!related.length) return `<p class="quiet">近いものはまだ見つかっていません。</p>`;
+  return `<ul class="related">${related.map((item) => {
+    const label = `<small>${escapeHtml(RELATED_LABELS[item.kind] || item.kind)} · 近さ${item.similarity.toFixed(2)}</small>${escapeHtml(item.title)}`;
+    return `<li>${item.href ? `<a href="${escapeHtml(item.href)}">${label}</a>` : label}</li>`;
+  }).join("")}</ul>`;
 }

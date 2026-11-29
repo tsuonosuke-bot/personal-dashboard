@@ -147,6 +147,29 @@
 :root[data-theme="dark"] .checkins .decided {
   color: var(--muted);
 }
+:root[data-theme="dark"] .metrics li {
+  border-top: 1px solid var(--line);
+}
+:root[data-theme="dark"] .metrics li:first-child,
+:root[data-theme="dark"] .related li:first-child {
+  border-top: 0;
+}
+:root[data-theme="dark"] .metric-weeks small {
+  color: var(--muted);
+}
+:root[data-theme="dark"] .related li {
+  border-top: 1px solid var(--line);
+}
+:root[data-theme="dark"] .related a {
+  color: var(--ink);
+  text-decoration: none;
+}
+:root[data-theme="dark"] .related a:hover {
+  color: var(--accent);
+}
+:root[data-theme="dark"] .related small {
+  color: var(--muted);
+}
 :root[data-theme="dark"] .inline-form label {
   color: var(--muted);
 }
