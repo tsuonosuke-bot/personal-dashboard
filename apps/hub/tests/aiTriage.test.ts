@@ -43,7 +43,6 @@ function aiOutput(overrides: Record<string, unknown> = {}) {
       destination: "writing",
       title: "AIと思考力について書く",
       detail: "AIが思考を助ける面と弱める面を比較する。",
-      cadence: null,
       reason: "答えよりも問いを深める内容だからです。",
     }],
     ...overrides,
@@ -181,7 +180,6 @@ test("許可されていない分類と登録先の組み合わせをAIが返し
         destination: "writing",
         title: "不正な組み合わせ",
         detail: "",
-        cadence: null,
         reason: "テスト",
       }],
     }));
@@ -209,4 +207,27 @@ test("Claudeが安全上の理由で拒否した場合は提案を保存せず�
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("Habitsは廃止した（#363）: AIが習慣・頻度つきの古い形で返した提案は使わず、スキーマにも頻度を出さない", async () => {
+  const originalFetch = globalThis.fetch;
+  let schema = "";
+  for (const suggestion of [
+    { intent: "continue", destination: "habit", title: "毎日書く", detail: "", reason: "習慣" },
+    { intent: "explore", destination: "writing", title: "書く", detail: "", cadence: "daily", reason: "頻度つき" },
+  ]) {
+    globalThis.fetch = async (input, init) => {
+      const url = new URL(String(input));
+      if (url.hostname === "project.supabase.co") return Response.json([{ id: 10 }]);
+      schema = String(init?.body);
+      return claudeResponse(aiOutput({ suggestions: [suggestion] }));
+    };
+    try {
+      const response = await suggestionEndpoint({ request: request(body()), env });
+      assert.equal(response.status, 502, JSON.stringify(suggestion));
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  }
+  assert.doesNotMatch(schema, /"habit"|"continue"|"cadence"/);
 });

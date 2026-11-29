@@ -51,7 +51,7 @@ Active Wantsは「やりたいこと・欲しいもののバックログ」と�
 | 欲しいもの | `wants`（`type='wish'`） | Active Wantとして残し、未整理件数からは除外する |
 | 執筆 | `writing_topics` | Writing候補を作成する |
 | 調査 | `want_routes`（`destination='knowledge'`, `status='planned'`） | Knowledge候補として積む。Knowledge DBへはまだ登録しない |
-| 習慣 | `habits` | Active Habitを作成する |
+| 習慣（廃止） | `habits` | 2026-11に廃止。新規の振り分けは断る（#363） |
 | Focus | `focus_items` | Active Focusを作成する |
 | 開発 | `want_routes`（`destination='github'`, `status='planned'`） | GitHub Issue候補として積む |
 | 日記 | `want_routes`（`destination='journal'`, `status='planned'`） | Journal候補として積む |

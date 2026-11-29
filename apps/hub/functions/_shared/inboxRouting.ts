@@ -19,7 +19,6 @@ export const INBOX_EXITS = [
   "wish",
   "writing",
   "knowledge",
-  "habit",
   "focus",
   "github",
   "journal",
@@ -131,6 +130,10 @@ export async function readInboxRouteInput(request: Request): Promise<ValidationR
   }
   if (!Number.isSafeInteger(value.inboxId) || Number(value.inboxId) <= 0) {
     return { ok: false, status: 400, error: "Inbox IDが正しくありません。" };
+  }
+  // Habitsは廃止した（#363）。過去の履歴は残し、新しい振り分けだけ明示的に断る。
+  if (value.exit === "habit") {
+    return { ok: false, status: 400, error: "Habitsは廃止したため、習慣には振り分けられません。" };
   }
   if (typeof value.exit !== "string" || !exitSet.has(value.exit)) {
     return { ok: false, status: 400, error: "振り分け先が正しくありません。" };

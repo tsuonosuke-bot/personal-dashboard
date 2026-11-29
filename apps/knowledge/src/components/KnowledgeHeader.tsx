@@ -24,7 +24,6 @@ export function KnowledgeHeader({ error, loading, mutating, handleReload, setHel
                   <a href="/compass/">Idea</a>
                   <a href="/projects/">Projects</a>
                   <a href="/writing/">Writing</a>
-                  <a href="/habits/">Habits</a>
                   <a href="/sf6/">SF6</a>
                   <a href="/go/financial">Finance</a>
                   <span aria-current="page">Knowledge</span>

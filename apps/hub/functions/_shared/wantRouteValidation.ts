@@ -53,6 +53,10 @@ export async function readWantRouteInput(request: Request): Promise<ValidationRe
   }
   const intent = value.intent as RouteIntent;
   const destination = value.destination as RouteDestination;
+  // Habitsは廃止した（#363）。過去の振り分けは読めるが、新しくは作らない。
+  if (destination === "habit") {
+    return { ok: false, status: 400, error: "Habitsは廃止したため、習慣には振り分けられません。" };
+  }
   if (!allowedDestinationsByIntent[intent].has(destination)) {
     return { ok: false, status: 400, error: "整理方法と振り分け先の組み合わせが正しくありません。" };
   }
@@ -74,8 +78,7 @@ export async function readWantRouteInput(request: Request): Promise<ValidationRe
     return { ok: false, status: 400, error: "習慣の頻度が正しくありません。" };
   }
   const cadence = value.cadence as HabitCadence | null;
-  if (destination === "habit" && !cadence) return { ok: false, status: 400, error: "習慣の頻度を選択してください。" };
-  if (destination !== "habit" && cadence !== null) {
+  if (cadence !== null) {
     return { ok: false, status: 400, error: "この振り分け先には習慣の頻度を設定できません。" };
   }
   const calendar = parseCalendarSchedule(value.calendar);

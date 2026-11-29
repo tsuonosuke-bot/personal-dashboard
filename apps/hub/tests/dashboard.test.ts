@@ -39,7 +39,8 @@ test("dashboard summary and future navigation are normalized", () => {
   assert.equal(dashboard.wants[0].routes.length, 1);
   assert.equal(dashboard.wants[1].routes[0].status, "failed");
   assert.equal(dashboard.navigation.find((item) => item.id === "hub")?.url, "/");
-  assert.equal(dashboard.navigation.find((item) => item.id === "habits")?.url, "/habits/");
+  // Habitsは廃止した（#363）
+  assert.equal(dashboard.navigation.some((item) => item.id === "habits"), false);
   assert.equal(dashboard.navigation.find((item) => item.id === "projects")?.url, "/projects/");
   assert.equal(dashboard.navigation.find((item) => item.id === "writing")?.url, "/writing/");
   assert.equal(dashboard.navigation.find((item) => item.id === "knowledge")?.url, "/knowledge/");

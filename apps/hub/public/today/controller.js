@@ -56,7 +56,7 @@ export function createTodayPanel(root) {
     if (!state[key].data) render();
     const startedAt = localEdits[key];
     try {
-      const data = await (key === "habits" ? requestJson(SOURCES[key].url) : combinedSource(key));
+      const data = await combinedSource(key);
       if (localEdits[key] !== startedAt || generation !== loadGenerations[key]) return;
       state[key] = { status: "ready", data, error: null };
     } catch (error) {

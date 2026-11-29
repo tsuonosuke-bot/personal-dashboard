@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { habitHistoryRange, normalizeHabitHistory, readHabitHistoryQuery } from "../functions/_shared/habits.ts";
 import { onRequest as historyRoute } from "../functions/api/habit-history.ts";
@@ -82,16 +81,3 @@ test("履歴APIは毎週の判定のため最初の週の月曜から記録を�
   assert.match(logUrl ?? "", /practiced_on=gte\.2026-08-31&practiced_on=lte\.2026-10-04/);
 });
 
-test("Habits画面は週・月の切り替えと前後の期間移動で履歴を読み直す", async () => {
-  const [html, script] = await Promise.all([
-    readFile(new URL("../public/habits/index.html", import.meta.url), "utf8"),
-    readFile(new URL("../public/habits.js", import.meta.url), "utf8"),
-  ]);
-  assert.match(html, /data-history-period="week"[\s\S]*data-history-period="month"/);
-  assert.match(html, /id="historyPrev"[\s\S]*id="historyNext"/);
-  assert.match(html, /id="historyWeekly"/);
-  assert.doesNotMatch(html, /直近7日間/);
-  assert.match(script, /fetch\(`\/api\/habit-history\?\$\{params\}`/);
-  assert.match(script, /state\.history\.anchor = state\.history\.data\.previousAnchor/);
-  assert.match(script, /els\.historyNext\.disabled = state\.history\.loading \|\| !data\.nextAnchor/);
-});

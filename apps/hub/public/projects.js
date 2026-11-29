@@ -14,7 +14,6 @@ import {
   saveCaptureDraft,
   mergeReviewActions,
 } from "./projects/goals.js";
-import { openProjectHabits } from "./projects/habits.js";
 import { openProjectSchedule } from "./projects/schedule.js";
 
 const state = createProjectState();
@@ -995,8 +994,6 @@ const { renderAll, renderDetail } = createProjectView({
   markProjectReviewed: (...args) => markProjectReviewed(...args),
   saveCaptureDraft: (projectId, draft) => saveCaptureDraft(window.sessionStorage, projectId, draft),
   refreshCapture: (...args) => refreshCapture(...args),
-  openProjectHabits: (project) =>
-    openProjectHabits({ project, refreshProject: refreshProjectConnections, showToast }),
   openProjectSchedule: (project, action) =>
     openProjectSchedule({ project, action, refreshProject: refreshProjectConnections, showToast }),
   updateAction: (...args) => updateAction(...args),

@@ -27,6 +27,5 @@ export function sendJson(url, method, action, body) {
 
 export const SOURCES = {
   todos: { url: "/api/scheduled-actions", label: "ToDo" },
-  habits: { url: "/api/habits", label: "Habit" },
   projects: { url: "/api/projects", label: "Project" },
 };

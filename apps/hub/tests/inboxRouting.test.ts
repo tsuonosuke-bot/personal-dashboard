@@ -217,6 +217,8 @@ test("不正な出口・処理ID・Origin・日時なしの予定はDBへ送ら�
     const base = { inboxId: 7, exit: "wish", params: { expected: { content: "x" } }, idempotencyKey };
     for (const body of [
       { ...base, exit: "unknown" },
+      // Habitsは廃止した（#363）。頻度を付けても断る
+      { ...base, exit: "habit", params: { expected: { content: "x" }, title: "x", cadence: "daily" } },
       { ...base, idempotencyKey: "not-a-uuid" },
       { ...base, inboxId: 0 },
       { ...base, params: [] },

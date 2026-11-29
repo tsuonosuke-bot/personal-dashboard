@@ -48,7 +48,7 @@ select route_inbox_item(
 | `wish` | 欲しいもの | – | `content`（既定はInboxの内容）, `note` | `wants`（`type='wish'`, active） | `欲しいものとしてWantsに保存` |
 | `writing` | 執筆 | `title` | `detail`（問い） | `writing_topics`（candidate） | `Writingへ振り分け` |
 | `knowledge` | 調査 | `title` | `detail` | `want_routes`（planned） | `Knowledge候補へ振り分け` |
-| `habit` | 習慣 | `title`, `cadence`（`daily`/`weekdays`/`weekly`/`flexible`） | `detail`（目的） | `habits`（active） | `Habitsへ振り分け` |
+| ~~`habit`~~ | 習慣（2026-11廃止。新規は `INBOX_ROUTE_INVALID`、detail=`habit_retired`） | `title`, `cadence`（`daily`/`weekdays`/`weekly`/`flexible`） | `detail`（目的） | `habits`（active） | `Habitsへ振り分け` |
 | `focus` | Focus | `title` | `detail` | `focus_items`（active、最大5件） | `Focusへ振り分け` |
 | `github` | 開発 | `title` | `detail` | `want_routes`（planned、GitHubへは送らない） | `GitHub Issueへ振り分け` |
 | `journal` | 日記 | `title` | `detail` | `want_routes`（planned） | `Journal候補へ振り分け` |

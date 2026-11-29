@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
   applyHabitLog,
@@ -109,23 +108,3 @@ test("直近7日の履歴と週・月の履歴にメモを返す", () => {
   assert.equal(history.habits[1].weeks?.[0].note, "まとめて");
 });
 
-test("Habits画面は履歴のセルと今日のカードから記録シートを開き、メモのある記録に印を付ける", async () => {
-  const [script, css, html] = await Promise.all([
-    readFile(new URL("../public/habits.js", import.meta.url), "utf8"),
-    readFile(new URL("../public/habits.css", import.meta.url), "utf8"),
-    readFile(new URL("../public/habits/index.html", import.meta.url), "utf8"),
-  ]);
-  for (const id of ["logSheet", "logSheetKindField", "logSheetNote", "logSheetNoteView", "logSheetSave"]) {
-    assert.match(html, new RegExp(`id="${id}"`));
-  }
-  assert.match(html, /id="logSheetNote" maxlength="2000"/);
-  // 毎週のHabitも日ごとのセルからシートを開く（#163）。週ごとのセルは集計だけ
-  assert.match(script, /data-sheet-date="\$\{day\.date\}"/);
-  assert.doesNotMatch(script, /data-sheet-week/);
-  assert.match(script, /data-note-id="\$\{habit\.id\}"/);
-  assert.match(script, /7日より前の記録は見るだけです/);
-  assert.match(script, /completed: true, kind, note \}/);
-  assert.match(script, /保存すると、この日の記録とメモが消えます/);
-  assert.match(css, /td\.has-note::before/);
-  assert.match(css, /\.log-sheet \{/);
-});
