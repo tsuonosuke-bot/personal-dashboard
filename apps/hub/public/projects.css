@@ -71,6 +71,17 @@ small.late { color: var(--attention); font-weight: 600; }
 .moves small, .checkins small { display: block; color: var(--muted); font-size: 12px; }
 .checkins p { margin: 2px 0 0; line-height: 1.55; }
 .checkins .decided { color: var(--muted); font-size: 12px; }
+.metrics, .related { display: grid; margin: 0; padding: 0; list-style: none; }
+.metrics li { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px 10px; padding: 6px 0; border-top: 1px solid var(--line); }
+.metrics li:first-child, .related li:first-child { border-top: 0; }
+.metric-label { font-size: 13px; }
+.metrics b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.metric-weeks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; }
+.metric-weeks small { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.related li { padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.related a { color: var(--ink); text-decoration: none; }
+.related a:hover { color: var(--accent); }
+.related small { display: block; color: var(--muted); font-size: 12px; }
 .inline-form { flex: 1; display: flex; flex-wrap: wrap; align-items: end; gap: 8px; padding: 6px 0; }
 .inline-form label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
 .inline-form input { min-height: 36px; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); color: var(--ink); }

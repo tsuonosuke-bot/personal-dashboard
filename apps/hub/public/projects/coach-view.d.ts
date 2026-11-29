@@ -6,4 +6,9 @@ export function weekActions(project: CoachProject): CoachAction[];
 export function recentMoves(project: CoachProject, limit?: number): Array<{ at: string; label: string; kind: string }>;
 export function completionPlan(project: CoachProject, action: CoachAction): { kind: "complete" } | { kind: "advance"; nextActionId: number } | { kind: "ask" };
 export function renderProjectRow(project: CoachProject, today: string): string;
-export function renderProjectDetail(project: CoachProject, checkins: CoachCheckin[] | null, today: string): string;
+export interface CoachMetric { id: number; metric: string; label: string; weeks: Array<{ weekStart: string; value: number | null; samples: number | null }> }
+export interface CoachRelated { kind: string; id: string; title: string; similarity: number; href: string | null }
+export interface CoachInsights { metrics: CoachMetric[]; related: CoachRelated[] }
+export function renderProjectDetail(project: CoachProject, checkins: CoachCheckin[] | null, today: string, insights?: CoachInsights | null): string;
+export function renderMetrics(metrics: CoachMetric[]): string;
+export function renderRelated(related: CoachRelated[]): string;
