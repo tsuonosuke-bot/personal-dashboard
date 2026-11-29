@@ -2,6 +2,7 @@ import type {
   DailyReviewCategoryCount, DailyReviewStatus, InsightAnalysis, InsightGroup, InsightGroupMember, Knowledge, KnowledgeInsight, KnowledgeKind, KnowledgePriority, Mastery, MasteryHistoryEvent, QuizFormat,
   QuizLog, QuizVerdict, PendingReviewAnswer, ReviewAnswerResult, ReviewBatchSummary, ReviewConfirmation,
   ReviewGenerationHold, ReviewQuestion, ReviewQueueStatus, ReviewTargetSettings, QuestionFixResult, QuestionFixRemoval,
+  SplitCandidate, SplitCardDraft, KnowledgeSplitLinks,
   RelearningStage, SpeakingPracticeLog, SpeakingPracticePrompt, SpeakingPracticeRating,
   SpeakingPracticeStart, SpeakingPracticeType,
   EmbeddingBatchSummary, NoteTopic, QuestionMaterials, RelatedItem, ThemeNote, ThemeOrigin, SemanticIndexStatus, SemanticSearchResult, SemanticSourceType,
@@ -364,6 +365,68 @@ export function parseQuestionFixResult(value: unknown): QuestionFixResult {
     target: parseReviewTargetSettings(value.target),
     question,
     note: optionalText(value, "note", entity),
+  };
+}
+
+export function parseSplitCandidates(value: unknown): { items: SplitCandidate[]; unchecked: number } {
+  const entity = "分ける候補";
+  if (!isRecord(value) || !Array.isArray(value.items)) return fail(entity);
+  return {
+    items: value.items.map((item) => {
+      if (!isRecord(item)) return fail(entity);
+      return {
+        id: stringValue(item, "id", entity),
+        title: stringValue(item, "title", entity),
+        explanation: optionalText(item, "explanation", entity),
+        category: stringValue(item, "category", entity),
+        mastery: stringValue(item, "mastery", entity),
+        times_asked: countValue(item, "times_asked", entity),
+        content_version: countValue(item, "content_version", entity),
+      };
+    }),
+    unchecked: countValue(value, "unchecked", entity),
+  };
+}
+
+export function parseSplitCheckResult(value: unknown): { checked: number; unchecked: number } {
+  const entity = "判定の結果";
+  if (!isRecord(value)) return fail(entity);
+  return { checked: countValue(value, "checked", entity), unchecked: countValue(value, "unchecked", entity) };
+}
+
+export function parseSplitSuggestion(value: unknown): { cards: SplitCardDraft[]; content_version: number } {
+  const entity = "分け方の案";
+  if (!isRecord(value) || !Array.isArray(value.cards)) return fail(entity);
+  return {
+    cards: value.cards.map((card) => {
+      if (!isRecord(card)) return fail(entity);
+      return {
+        title: stringValue(card, "title", entity),
+        explanation: optionalText(card, "explanation", entity) ?? "",
+        target: stringValue(card, "target", entity),
+        answer: stringValue(card, "answer", entity),
+      };
+    }),
+    content_version: countValue(value, "content_version", entity),
+  };
+}
+
+export function parseKnowledgeSplitLinks(value: unknown): KnowledgeSplitLinks {
+  const entity = "分割の情報";
+  if (!isRecord(value) || !Array.isArray(value.children)) return fail(entity);
+  const parent = value.parent;
+  if (parent !== null && !isRecord(parent)) return fail(entity, "parent");
+  return {
+    parent: parent ? { id: stringValue(parent, "id", entity), title: stringValue(parent, "title", entity) } : null,
+    children: value.children.map((child) => {
+      if (!isRecord(child)) return fail(entity, "children");
+      return {
+        id: stringValue(child, "id", entity),
+        title: stringValue(child, "title", entity),
+        mastery: stringValue(child, "mastery", entity),
+        archived: child.archived === true,
+      };
+    }),
   };
 }
 

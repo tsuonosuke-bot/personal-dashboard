@@ -7,6 +7,7 @@ import { useModalDialog } from "../hooks/useModalDialog";
 import { InsightNotes } from "./InsightNotes";
 import { KnowledgeReviewHistory } from "./KnowledgeReviewHistory";
 import { ReviewTargetSettingsBlock } from "./ReviewTargetSettingsBlock";
+import { KnowledgeSplitBlock } from "./KnowledgeSplitBlock";
 import type { Knowledge } from "../types";
 
 interface Props {
@@ -22,6 +23,8 @@ interface Props {
   insightGroupStore?: InsightGroupStore;
   /** 渡すと、自動タグ（#93）を外せる。外したタグは次の自動処理でも付かない。 */
   onRemoveAutoTag?: (tag: string) => void;
+  /** 渡すと、独立した事実を複数含むカードをこの画面から分けられる。分けたあとに一覧を読み直す。 */
+  onSplit?: () => void | Promise<void>;
 }
 
 function displayDateTime(value: string): string {
@@ -41,7 +44,7 @@ function displayRelearning(stage: Knowledge["relearning_stage"]): string {
 }
 
 export function KnowledgeDetailModal({
-  knowledge, mutating, onClose, onEdit, onArchive, insightStore, insightGroupStore, onRemoveAutoTag,
+  knowledge, mutating, onClose, onEdit, onArchive, insightStore, insightGroupStore, onRemoveAutoTag, onSplit,
 }: Props) {
   const titleId = useId();
   const dialogRef = useModalDialog(onClose, mutating);
@@ -84,6 +87,7 @@ export function KnowledgeDetailModal({
           {insightStore && <InsightNotes knowledgeId={knowledge.id} store={insightStore} groupStore={insightGroupStore} />}
 
           {!knowledge.archived && <ReviewTargetSettingsBlock key={knowledge.id} knowledgeId={knowledge.id} />}
+          <KnowledgeSplitBlock key={`split-${knowledge.id}`} knowledge={knowledge} onSplit={onSplit} />
 
           <div className="metric-grid">
             <div><span>正答率</span><strong>{knowledge.accuracy == null ? "-" : `${Math.round(knowledge.accuracy * 100)}%`}</strong></div>

@@ -230,3 +230,10 @@ matching Cloudflare Pages build.
   the app build that calls them; until then that build generates questions
   without pinned targets and notes it in the run record, but "問いを直す" and
   the detail's 出題設定 fail.
+
+- `20261129100000_knowledge_split.sql` (needs `20261129075000_review_targets.sql`)
+  adds `knowledge_splits` and `split_knowledge`, `set_split_decision`,
+  `list_split_candidates`, `list_compound_check_items` and
+  `get_knowledge_split`. Splitting archives the original card and creates one
+  new card per fact, so no existing review function changes. Apply before
+  deploying the app build with the 分ける候補 tab.

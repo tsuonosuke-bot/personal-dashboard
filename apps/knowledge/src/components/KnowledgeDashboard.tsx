@@ -192,6 +192,7 @@ export function KnowledgeDashboard({ data, navigation, actions, dailyReview, rev
           insightStore={insightStore}
           insightGroupStore={insightGroupStore}
           onRemoveAutoTag={(tag) => void removeAutoTagFrom(selected, tag)}
+          onSplit={async () => { closeKnowledge(); await data.reload(); }}
         />
       )}
       {formTarget !== undefined && (

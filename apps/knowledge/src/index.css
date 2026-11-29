@@ -638,6 +638,18 @@ button:disabled { opacity: 0.4; cursor: default; }
 .question-fix-fields { display: grid; gap: 10px; }
 .question-fix-withdraw { font-size: 13px; }
 .review-target-settings { display: grid; gap: 10px; }
+/* 分ける候補と、カードを分ける編集欄。 */
+.split-candidates { display: grid; gap: 14px; }
+.split-candidates-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.split-candidate-list { display: grid; gap: 18px; margin: 0; padding: 0; list-style: none; }
+.split-candidate { display: grid; gap: 8px; }
+.split-candidate-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.split-candidate-text { margin: 0; color: var(--text-secondary); font-size: 13px; line-height: 1.7; white-space: pre-wrap; }
+.split-editor { display: grid; gap: 12px; }
+.split-card { display: grid; gap: 10px; margin: 0; padding: 0; border: 0; }
+.split-card legend { display: flex; align-items: center; gap: 10px; padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+.split-children { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.split-children li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .review-target-settings dl { display: grid; gap: 6px; margin: 0; }
 .review-target-settings dt { color: var(--text-secondary); font-size: 12px; }
 .review-target-settings dd { margin: 0; line-height: 1.6; white-space: pre-wrap; }

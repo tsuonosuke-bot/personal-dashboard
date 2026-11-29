@@ -1,4 +1,4 @@
-export type OrganizeTab = "questions" | "insights" | "tags" | "notes";
+export type OrganizeTab = "questions" | "insights" | "tags" | "notes" | "split";
 
 export type DashboardRoute =
   | { kind: "dashboard" }
@@ -50,7 +50,7 @@ export function parseDashboardRoute(value: string | URL): DashboardRoute {
     }
     return {
       kind: "organize",
-      tab: tab === "insights" || tab === "tags" ? tab : "questions",
+      tab: tab === "insights" || tab === "tags" || tab === "split" ? tab : "questions",
       questionId,
     };
   }
