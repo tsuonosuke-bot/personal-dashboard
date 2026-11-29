@@ -287,3 +287,33 @@ test("マイグレーションは検索関数をservice_roleだけに開き、�
   assert.match(sql, /cron\.schedule\('semantic-embeddings', '40 \* \* \* \*'/);
   assert.match(sql, /'https:\/\/knowledge-50b\.pages\.dev\/api\/embedding-batch'/);
 });
+
+test("#360: バッチはWriting候補・Project・未整理のInboxにもembeddingを付ける", async () => {
+  const picked = ["writing", "project", "inbox"].map((source_type, i) => ({ source_type, source_id: String(i + 1), input_text: `t${i}`, input_hash: `h${i}` }));
+  await withServices({
+    rpc: (name, body) => (name === "pick_semantic_embedding_targets" ? picked : name === "assign_auto_tags" ? 0 : (body.p_items as unknown[]).length),
+    voyage: (body) => voyageBody((body.input as string[]).length),
+  }, async (calls) => {
+    const summary = await runEmbeddingBatch(env);
+    assert.equal(summary.status, "succeeded");
+    assert.equal(summary.saved, 3);
+    const saved = calls.rpc.find((call) => call.name === "save_semantic_embeddings")!.body.p_items as Record<string, unknown>[];
+    assert.deepEqual(saved.map((item) => item.source_type), ["writing", "project", "inbox"]);
+  });
+});
+
+test("#360: 検索画面の既定と、問いの材料は従来の3種のまま。semantic_neighbors はservice_roleだけに開く", async () => {
+  const search = readSearchRequest({ query: "仕事" });
+  assert.ok(search.ok);
+  if (search.ok) assert.deepEqual(search.value.types, ["knowledge", "insight", "journal"]);
+  const sql = await readFile(new URL("../supabase/migrations/20261129124357_semantic_index_outlets.sql", import.meta.url), "utf8");
+  assert.match(sql, /check \(source_type in \('knowledge', 'insight', 'journal', 'writing', 'project', 'inbox'\)\)/);
+  // 未整理のInboxだけを索引に入れる
+  assert.match(sql, /from public\.idea_inbox x\n     where x\.status = 'pending'/);
+  // 種類を絞っていなかった問いの材料を、従来の3種に絞り直す
+  assert.match(sql, /function public\.list_question_materials[\s\S]*and e\.source_type in \('knowledge', 'insight', 'journal'\)/);
+  assert.match(sql, /and r\.similarity >= p_min_similarity/);
+  assert.match(sql, /p_min_similarity double precision default 0\.45/);
+  assert.ok(sql.includes("revoke all on function public.semantic_neighbors(text, text, text[], integer, double precision) from public, anon, authenticated;"));
+  assert.ok(sql.includes("grant execute on function public.semantic_neighbors(text, text, text[], integer, double precision) to service_role;"));
+});

@@ -11,6 +11,12 @@ import { EMBEDDING_MODEL, embedTexts, MAX_EMBEDDING_INPUTS, type VoyageEnv } fro
 export const SEMANTIC_SEARCH_ACTION = "semantic-search";
 export const SEMANTIC_SOURCE_TYPES = ["knowledge", "insight", "journal"] as const;
 export type SemanticSourceType = typeof SEMANTIC_SOURCE_TYPES[number];
+/**
+ * 索引に入っている種類（#360）。検索画面・関連・問いの材料・ノートは SEMANTIC_SOURCE_TYPES の3種だけを扱い、
+ * Writing候補・Project・未整理のInboxはバッチでembeddingを付けて、DB関数 semantic_neighbors からだけ使う。
+ */
+export const EMBEDDING_SOURCE_TYPES = [...SEMANTIC_SOURCE_TYPES, "writing", "project", "inbox"] as const;
+export type EmbeddingSourceType = typeof EMBEDDING_SOURCE_TYPES[number];
 
 /** 1回のバッチでembeddingを付ける件数。初回の全件（約900件）も数回の実行で終わる。 */
 export const EMBEDDING_BATCH_LIMIT = 512;
@@ -41,7 +47,7 @@ async function assignAutoTags(env: Env): Promise<number> {
 }
 
 interface EmbeddingTarget {
-  source_type: SemanticSourceType;
+  source_type: EmbeddingSourceType;
   source_id: string;
   input_text: string;
   input_hash: string;
@@ -51,8 +57,12 @@ function isSourceType(value: unknown): value is SemanticSourceType {
   return typeof value === "string" && (SEMANTIC_SOURCE_TYPES as readonly string[]).includes(value);
 }
 
+function isEmbeddingSourceType(value: unknown): value is EmbeddingSourceType {
+  return typeof value === "string" && (EMBEDDING_SOURCE_TYPES as readonly string[]).includes(value);
+}
+
 function isTarget(value: unknown): value is EmbeddingTarget {
-  return isRecord(value) && isSourceType(value.source_type) && typeof value.source_id === "string"
+  return isRecord(value) && isEmbeddingSourceType(value.source_type) && typeof value.source_id === "string"
     && typeof value.input_text === "string" && typeof value.input_hash === "string";
 }
 
