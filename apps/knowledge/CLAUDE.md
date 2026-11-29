@@ -123,10 +123,11 @@ Supabase project ref: `plwlxwidpqbunugfxjhp`
 ### `review_targets`（カードごとの問う対象と出題の指示）
 
 - 1ナレッジ1行（`knowledge_id` がPK、ナレッジ削除で連動削除）。knowledge の列にしないのは、保存で `content_version` を進めない（出題待ちの問題を古くしない）ため
-- `target`（問うこと、300字まで）・`answer`（その答え、500字まで）・`answer_kind`（`short` / `explain`）・`target_source`（`ai` / `user`）・`target_version`（作ったときの `content_version`）は、
+- `target`（問うこと、300字まで）・`answer`（その答え、500字まで）・`answer_kind`（`short` / `explain`）・`target_source`（`ai` / `user`）・`target_content_key`（作ったときの本文の `knowledge_content_key`）は、
   すべて埋まっているか、すべて空かのどちらか（CHECK制約）
-- AIの対象は作った版だけに有効で、カードを編集すると `get_review_targets` が返さなくなり、次の生成で選び直す。自分で書いた対象（`user`）は編集後も残す
-- `instruction`（出題の指示、1000字まで）は編集しても消さない。`compound` / `compound_checked_version` はAIの「独立した事実を複数含む」判定、`split_decision` は分割するかの自分の判断（分割候補で使う）
+- AIの対象は作ったときの本文だけに有効で、本文（タイトル・説明・カテゴリ・種類・出典・根拠）を編集すると `get_review_targets` が返さなくなり、次の生成で選び直す。
+  `content_version` では判定しない（回答の記録で mastery・next_review_on が変わるたびに進むため）。自分で書いた対象（`user`）は編集後も残す
+- `instruction`（出題の指示、1000字まで）は編集しても消さない。`compound` / `compound_content_key` はAIの「独立した事実を複数含む」判定、`split_decision` は分割するかの自分の判断（分割候補で使う）
 - `save_review_targets` はAIの提案を、版が一致し、自分で書いた対象も今の版のAIの対象もないときだけ保存する（遅れて届いたバッチ結果で置き換えない）
 - `set_review_target(p_knowledge_id, p_target_action, p_target, p_answer, p_answer_kind, p_instruction)`: `keep`（対象はそのまま）・`set`（自分の対象にする）・`clear`（外してAIに選び直させる）。指示は毎回置き換える
 - 問いを直す（`POST /api/review-queue/fix`）: 設定を先に保存し、出題中（`ready`）なら `discard_review_question`、採点待ち（`answered`）で `withdraw` なら
