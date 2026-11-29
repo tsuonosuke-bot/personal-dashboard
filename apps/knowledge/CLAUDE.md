@@ -72,13 +72,18 @@ Supabase project ref: `plwlxwidpqbunugfxjhp`
 - 四択は `choices`・`correct_choice`・出題時に作った講評 `prepared_explanation` を持つ。正解はブラウザへ返さない
 - 全形式で出題時に作った想定解 `expected_answer` を持つ。生成時に問題文への漏れを照合し（60文字以下の想定解だけ。
   四択は正解の選択肢）、回答を受け付けた後にだけ返して答え合わせに使う。出題（serve）では返さない
-- おかしな問題は `discard_review_question` で取り下げる（`discarded_reason = 'reported'`）。記録も予定の変更もせず、
-  次の生成バッチで作り直す
+- おかしな問題は画面の「問いを直す」で取り下げる（`discard_review_question`、`discarded_reason = 'reported'`。下の `review_targets` を参照）。
+  記録も予定の変更もせず、その場で作り直す
 - 生成は `pick_review_generation_candidates_ahead`（期限到来または30分以内（定期実行は90分以内）、新規は1日10件の枠をキュー内と結果待ちの生成バッチの新規分も含めて数える。
   旧名の `pick_review_generation_candidates` は引数2つのまま残し、30分でこれを呼ぶ）
   → AI → `enqueue_review_questions`（`ready` が `review_queue_limit()`＝200件に達したら追加しない）
-- AIには直近2回のメモ（`past_notes`）と、何を問うか（`focus`、`questionFocus`）を項目ごとに渡す。メモは正解でも付くため、
-  直近で外し、その前は外していなかったときだけ `weak_point`（外した点を突く）にし、それ以外は `core`（本文の知識を問う）にする
+- AIには直近2回のメモ（`past_notes`）と、そのカードで問う対象（`pinned_target`、`review_targets`）・出題の指示（`user_instruction`）を項目ごとに渡す。
+  1枚のカードで問うのは1つの対象だけで、毎回同じ対象を問う（間隔反復が同じ想起を測るため）。前回と違う論点を選ばせない。
+  メモは手がかりを足す参考にだけ使う。対象がまだないカードは、AIが本文の中心を1つ選んで `target`・`target_answer`・`answer_kind` で返し、
+  採用した問題の分を `save_review_targets` で保存する。AIは各カードが独立した事実を複数含むか（`compound`）も毎回返す
+- 形式（`allowedFormats`）は思い出す難しさだけを上げ、答える中身は変えない: 四択（未学習・定着前・再学習の再認）→ 一問一答（再学習の想起・学習中）→
+  対象の答えの種類（`answer_kind`）が short なら一問一答、explain なら記述説明（学習中でも explain なら記述説明）。産出は語学（英語・単語）だけ。
+  対象がまだなければ一問一答・記述説明からAIに選ばせる
 - 出題は `serve_review_queue`。期限が来た `ready` だけを、再学習（失敗度・優先度・正答率・期限の順）→ 期限到来 → 新規の順に
   返し、古い問題は先に破棄する。1回分のうち通常の期限到来が5件以上あれば少なくとも5件は通常の問題にする
 - 旧方式の日次固定キュー（`daily_review_queues` / `daily_review_queue_items` / `pick_daily_review_queue`）は
@@ -114,6 +119,20 @@ Supabase project ref: `plwlxwidpqbunugfxjhp`
   生成バッチの失敗・期限切れはバッチを `failed` で閉じ、そのカードは次の生成で改めて候補になる（定期実行なら同じ実行でバッチで依頼し直し、
   手動ならその場で作る）。回収したバッチの失敗で実行を `failed` にするのは定期実行だけ（手動・`after_grade` はメモに残す）
 - 状態の確認や結果の取得に失敗したバッチは、期限までは結果待ちのまま残し、実行記録の `note` に理由を残す
+
+### `review_targets`（カードごとの問う対象と出題の指示）
+
+- 1ナレッジ1行（`knowledge_id` がPK、ナレッジ削除で連動削除）。knowledge の列にしないのは、保存で `content_version` を進めない（出題待ちの問題を古くしない）ため
+- `target`（問うこと、300字まで）・`answer`（その答え、500字まで）・`answer_kind`（`short` / `explain`）・`target_source`（`ai` / `user`）・`target_version`（作ったときの `content_version`）は、
+  すべて埋まっているか、すべて空かのどちらか（CHECK制約）
+- AIの対象は作った版だけに有効で、カードを編集すると `get_review_targets` が返さなくなり、次の生成で選び直す。自分で書いた対象（`user`）は編集後も残す
+- `instruction`（出題の指示、1000字まで）は編集しても消さない。`compound` / `compound_checked_version` はAIの「独立した事実を複数含む」判定、`split_decision` は分割するかの自分の判断（分割候補で使う）
+- `save_review_targets` はAIの提案を、版が一致し、自分で書いた対象も今の版のAIの対象もないときだけ保存する（遅れて届いたバッチ結果で置き換えない）
+- `set_review_target(p_knowledge_id, p_target_action, p_target, p_answer, p_answer_kind, p_instruction)`: `keep`（対象はそのまま）・`set`（自分の対象にする）・`clear`（外してAIに選び直させる）。指示は毎回置き換える
+- 問いを直す（`POST /api/review-queue/fix`）: 設定を先に保存し、出題中（`ready`）なら `discard_review_question`、採点待ち（`answered`）で `withdraw` なら
+  `withdraw_review_answer`（`discarded_reason = 'withdrawn'`、記録も予定の変更もしない。採点が始まっていたら変えない）で取り下げ、
+  `pick_review_generation_item`（期限・新規の枠・保留を見ない1件）でその場で作り直す。採点が始まった回答は記録され、設定は次の出題から反映する
+- ナレッジ詳細の「出題設定」は `GET/PUT /api/knowledge/:id/review-target`。保存しても出題待ちの問題は作り直さない
 
 ### `review_generation_holds`（問題を作れなかったカード）
 

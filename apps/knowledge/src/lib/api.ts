@@ -1,6 +1,7 @@
 import type {
   DailyReviewStatus, InsightAnalysis, InsightGroup, InsightGroupMember, Knowledge, KnowledgeInsight, KnowledgeDraft, MasteryHistoryEvent, QuizLog, QuizVerdict,
   PendingReviewAnswer, ReviewAnswerResult, ReviewBatchSummary, ReviewConfirmation, ReviewGenerationHold, ReviewQuestion, ReviewQueueStatus,
+  ReviewTargetEdit, ReviewTargetSettings, QuestionFixResult,
   SpeakingPracticeLog, SpeakingPracticeMode, SpeakingPracticeStart, SpeakingPracticeType,
   SpeakingPracticeWrite, EmbeddingBatchSummary, SemanticIndexStatus, SemanticSearchResult, SemanticSourceType, QuestionMaterials, RelatedItem, NoteTopic, ThemeNote,
 } from "../types";
@@ -21,6 +22,8 @@ import {
   parseReviewGenerationHolds,
   parseReviewQuestions,
   parseReviewQueueStatus,
+  parseReviewTargetSettings,
+  parseQuestionFixResult,
   parseSpeakingPracticeLog,
   parseSpeakingPracticeStart,
   parseEmbeddingBatchSummary,
@@ -590,9 +593,9 @@ export async function updateKnowledge(
   }
 }
 
-async function postReviewQueue(path: string, body: unknown): Promise<unknown> {
+async function postReviewQueue(path: string, body: unknown, method: "POST" | "PUT" = "POST"): Promise<unknown> {
   return requestJson(path, {
-    method: "POST",
+    method,
     headers: {
       "Content-Type": "application/json",
       "X-Dashboard-Action": "review-queue",
@@ -620,9 +623,27 @@ export async function submitReviewAnswer(id: number, answer: string): Promise<Re
   return parseReviewAnswerResult(await postReviewQueue("/api/review-queue/answer", { id, answer }));
 }
 
-/** おかしな問題を報告して捨てる。記録はせず、次の生成で作り直される。 */
-export async function discardReviewQuestion(id: number): Promise<void> {
-  await postReviewQueue("/api/review-queue/discard", { id });
+/** このナレッジで毎回問うことと、出題の指示。 */
+export async function getReviewTarget(knowledgeId: string): Promise<ReviewTargetSettings> {
+  const body = await requestJson(`/api/knowledge/${encodeURIComponent(knowledgeId)}/review-target`, { method: "GET" });
+  return parseReviewTargetSettings((body as { target?: unknown } | null)?.target);
+}
+
+/** 出題設定を保存する。出題待ちの問題は作り直さず、次に作る問題から反映される。 */
+export async function saveReviewTarget(knowledgeId: string, edit: ReviewTargetEdit): Promise<ReviewTargetSettings> {
+  const body = await postReviewQueue(`/api/knowledge/${encodeURIComponent(knowledgeId)}/review-target`, edit, "PUT");
+  return parseReviewTargetSettings((body as { target?: unknown } | null)?.target);
+}
+
+/**
+ * 意図と違う問いを直す。出題設定を保存し、出題中の問題は取り下げ、採点前の回答は withdraw のときだけ
+ * 記録せずに取り消して、その場で作り直した問題を返す。
+ */
+export async function fixReviewQuestion(
+  id: number,
+  edit: ReviewTargetEdit & { withdraw: boolean },
+): Promise<QuestionFixResult> {
+  return parseQuestionFixResult(await postReviewQueue("/api/review-queue/fix", { id, ...edit }));
 }
 
 export async function getPendingReviewAnswers(): Promise<PendingReviewAnswer[]> {

@@ -217,3 +217,16 @@ matching Cloudflare Pages build.
   `著者の主張` card; the source itself stays in `source_note`. The column joins
   the `content_version` trigger like `source_note`. Apply this before deploying
   the app build that selects the new column.
+
+- `20261129075000_review_targets.sql` adds `review_targets`: per card, the one
+  thing its review questions ask (`target` / `answer` / `answer_kind`), the
+  owner's standing instruction, and the AI's "several independent facts"
+  judgement (`compound`) with the owner's `split_decision`. It adds
+  `get_review_targets`, `save_review_targets`, `set_review_target`,
+  `withdraw_review_answer` (take back an answer still waiting for grading:
+  nothing is recorded and the schedule does not move) and
+  `pick_review_generation_item` (one card for the immediate re-generation
+  after a fix). Nothing existing is changed or dropped. Apply before deploying
+  the app build that calls them; until then that build generates questions
+  without pinned targets and notes it in the run record, but "問いを直す" and
+  the detail's 出題設定 fail.

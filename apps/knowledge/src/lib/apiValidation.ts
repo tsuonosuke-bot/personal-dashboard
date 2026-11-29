@@ -1,7 +1,7 @@
 import type {
   DailyReviewCategoryCount, DailyReviewStatus, InsightAnalysis, InsightGroup, InsightGroupMember, Knowledge, KnowledgeInsight, KnowledgeKind, KnowledgePriority, Mastery, MasteryHistoryEvent, QuizFormat,
   QuizLog, QuizVerdict, PendingReviewAnswer, ReviewAnswerResult, ReviewBatchSummary, ReviewConfirmation,
-  ReviewGenerationHold, ReviewQuestion, ReviewQueueStatus,
+  ReviewGenerationHold, ReviewQuestion, ReviewQueueStatus, ReviewTargetSettings, QuestionFixResult, QuestionFixRemoval,
   RelearningStage, SpeakingPracticeLog, SpeakingPracticePrompt, SpeakingPracticeRating,
   SpeakingPracticeStart, SpeakingPracticeType,
   EmbeddingBatchSummary, NoteTopic, QuestionMaterials, RelatedItem, ThemeNote, ThemeOrigin, SemanticIndexStatus, SemanticSearchResult, SemanticSourceType,
@@ -320,6 +320,51 @@ export function parseReviewQuestions(value: unknown): ReviewQuestion[] {
       category: stringValue(item, "category", entity),
     };
   });
+}
+
+function optionalText(record: Record<string, unknown>, key: string, entity: string): string | null {
+  const value = record[key];
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string") return fail(entity, key);
+  return value;
+}
+
+export function parseReviewTargetSettings(value: unknown): ReviewTargetSettings {
+  const entity = "出題設定";
+  if (!isRecord(value)) return fail(entity);
+  const target = optionalText(value, "target", entity);
+  const answer = optionalText(value, "answer", entity);
+  const kind = value.answer_kind ?? null;
+  if (kind !== null && kind !== "short" && kind !== "explain") return fail(entity, "answer_kind");
+  const source = value.target_source ?? null;
+  if (source !== null && source !== "ai" && source !== "user") return fail(entity, "target_source");
+  // 問うことと答えは、どちらもあるか、どちらもないかのどちらか。
+  if ((target === null) !== (answer === null) || (target === null) !== (source === null)) return fail(entity, "target");
+  return {
+    target,
+    answer,
+    answer_kind: kind,
+    target_source: source,
+    instruction: optionalText(value, "instruction", entity),
+  };
+}
+
+const QUESTION_FIX_REMOVALS = new Set<QuestionFixRemoval>(["discarded", "withdrawn", "kept", "already_graded"]);
+
+export function parseQuestionFixResult(value: unknown): QuestionFixResult {
+  const entity = "問いの修正結果";
+  if (!isRecord(value)) return fail(entity);
+  const removal = stringValue(value, "removal", entity);
+  if (!QUESTION_FIX_REMOVALS.has(removal as QuestionFixRemoval)) return fail(entity, "removal");
+  const question = value.question === null || value.question === undefined
+    ? null
+    : parseReviewQuestions({ items: [value.question] })[0];
+  return {
+    removal: removal as QuestionFixRemoval,
+    target: parseReviewTargetSettings(value.target),
+    question,
+    note: optionalText(value, "note", entity),
+  };
 }
 
 export function parseReviewAnswerResult(value: unknown): ReviewAnswerResult {
