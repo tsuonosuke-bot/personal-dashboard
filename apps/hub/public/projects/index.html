@@ -11,8 +11,6 @@
     <script src="/theme.js"></script>
     <link rel="stylesheet" href="/projects.css" />
     <link rel="stylesheet" href="/projects.dark.css" />
-    <link rel="stylesheet" href="/project-todo-link.css" />
-    <link rel="stylesheet" href="/project-todo-link.dark.css" />
     <link rel="stylesheet" href="/dashboard-shell.css" />
     <link rel="stylesheet" href="/dashboard-shell.dark.css" />
   </head>
@@ -49,37 +47,18 @@
       </header>
 
       <main class="dashboard-main">
-        <section class="summary-grid" aria-label="Projectサマリー">
-          <button type="button" data-summary-view="active"><span>進行中</span><strong id="activeCount">—</strong></button>
-          <button class="attention" type="button" data-summary-filter="attention"><span>要確認</span><strong id="attentionCount">—</strong></button>
-          <button type="button" data-summary-view="waiting"><span>待機・保留</span><strong id="waitingCount">—</strong></button>
-          <button type="button" data-summary-view="completed"><span>完了</span><strong id="completedCount">—</strong></button>
+        <div class="state-card" id="loadingState" role="status">Projectを読み込んでいます…</div>
+        <div class="state-card error" id="errorState" role="alert" hidden><strong>読み込めませんでした</strong><p id="errorMessage"></p><button id="retryButton" type="button">再試行</button></div>
+
+        <section class="project-list-section" id="listSection" aria-labelledby="listTitle" hidden>
+          <div class="section-head"><h2 id="listTitle">進行中</h2><span id="listCount"></span></div>
+          <ul class="project-list" id="projectList"></ul>
         </section>
 
-        <section class="project-board" aria-labelledby="boardTitle">
-          <header class="board-header">
-            <div><h2 id="boardTitle">Project一覧</h2></div>
-          </header>
-          <div class="tabs" role="tablist" aria-label="表示するProject">
-            <button class="active" type="button" role="tab" aria-selected="true" data-view="active">進行中 <b id="activeTabCount">—</b></button>
-            <button type="button" role="tab" aria-selected="false" data-view="waiting">待機・保留 <b id="waitingTabCount">—</b></button>
-            <button type="button" role="tab" aria-selected="false" data-view="completed">完了 <b id="completedTabCount">—</b></button>
-            <button type="button" role="tab" aria-selected="false" data-view="review">週次レビュー <b id="reviewTabCount">—</b></button>
-          </div>
-          <div class="filters" id="filtersBar">
-            <label><span>検索</span><input id="searchInput" type="search" placeholder="Project・テーマ・Next Action" /></label>
-            <label class="sort-field"><span>並び順</span><select id="sortSelect">
-              <option value="recommended">おすすめ（要確認を先に）</option>
-              <option value="target">目標日が近い順</option>
-              <option value="review">再確認日が近い順</option>
-              <option value="updated">更新が新しい順</option>
-            </select></label>
-            <button id="clearFilters" type="button" hidden>解除</button>
-          </div>
-          <div class="result-line" id="resultLine"><span id="resultCount">読み込み中</span></div>
-          <div class="state-card" id="loadingState" role="status">Projectを読み込んでいます…</div>
-          <div class="state-card error" id="errorState" role="alert" hidden><strong>読み込めませんでした</strong><p id="errorMessage"></p><button id="retryButton" type="button">再試行</button></div>
-          <div class="project-list" id="projectList" hidden></div>
+        <section class="project-detail" id="detailSection" aria-labelledby="detailTitle" hidden>
+          <div class="section-head"><a class="back-link" href="/projects/">← 一覧</a></div>
+          <h2 id="detailTitle"></h2>
+          <div id="detailBody"></div>
         </section>
       </main>
     </div>
@@ -87,57 +66,18 @@
     <div class="modal" id="projectModal" hidden>
       <button class="modal-backdrop" id="projectBackdrop" type="button" aria-label="Project入力を閉じる"></button>
       <section class="editor" role="dialog" aria-modal="true" aria-labelledby="projectEditorTitle">
-        <header><div><span class="eyebrow" id="projectEditorKicker"></span><h2 id="projectEditorTitle">Projectを作成</h2></div><button class="icon-button" id="projectClose" type="button" aria-label="閉じる">×</button></header>
+        <header><h2 id="projectEditorTitle">Projectを作成</h2><button class="icon-button" id="projectClose" type="button" aria-label="閉じる">×</button></header>
         <form id="projectForm">
           <label><span>Project名</span><input id="projectTitleInput" maxlength="240" required /></label>
-          <label><span>完了条件 — 何ができたら達成？</span><textarea id="projectOutcomeInput" rows="4" maxlength="2000" placeholder="例：英語の会議で、冒頭説明と質疑応答を一人で進められる" required></textarea></label>
+          <label><span>完了条件 — どうなったら達成？</span><textarea id="projectOutcomeInput" rows="3" maxlength="2000" required></textarea></label>
+          <label><span>なぜやるか（任意）</span><textarea id="projectWhyInput" rows="2" maxlength="2000"></textarea></label>
           <div class="form-grid">
-            <label><span>テーマ（任意）</span><input id="projectThemeInput" maxlength="120" placeholder="例：個人の情報管理" /></label>
-            <label><span>目標日（任意）</span><input id="projectTargetInput" type="date" /></label>
+            <label><span>型</span><select id="projectKindInput"><option value="achieve">達成型</option><option value="accumulate">積み上げ型</option></select></label>
+            <label><span>期限（任意）</span><input id="projectTargetInput" type="date" /></label>
           </div>
-          <label id="projectNextActionField"><span>最初のNext Action — まず何を試す？</span><textarea id="projectNextActionInput" rows="3" maxlength="500" placeholder="例：次の会議の冒頭説明を3文書く" required></textarea></label>
-          <p class="form-hint"><a href="/compass/">まだ考え中の目標はIdeaに残す</a></p>
-          <p class="form-hint" id="projectFormHint">Active Projectには、作成時からNext Actionを1件設定します。</p>
+          <label><span>最初の一手</span><input id="projectNextActionInput" maxlength="500" required /></label>
           <p class="form-error" id="projectFormError" role="alert" hidden></p>
           <div class="editor-actions"><button id="projectCancel" type="button">キャンセル</button><button class="save-button" id="projectSave" type="submit">作成</button></div>
-        </form>
-      </section>
-    </div>
-
-    <div class="modal" id="detailModal" hidden>
-      <button class="modal-backdrop" id="detailBackdrop" type="button" aria-label="Project詳細を閉じる"></button>
-      <section class="editor detail-editor" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
-        <header><div><span class="eyebrow" id="detailKicker"></span><h2 id="detailTitle">Project詳細</h2></div><button class="icon-button" id="detailClose" type="button" aria-label="閉じる">×</button></header>
-        <div id="detailBody"></div>
-      </section>
-    </div>
-
-    <div class="modal" id="resolveModal" hidden>
-      <button class="modal-backdrop" id="resolveBackdrop" type="button" aria-label="Action完了画面を閉じる"></button>
-      <section class="editor resolve-editor" role="dialog" aria-modal="true" aria-labelledby="resolveTitle">
-        <header><div><h2 id="resolveTitle">完了後の扱いを決める</h2></div><button class="icon-button" id="resolveClose" type="button" aria-label="閉じる">×</button></header>
-        <form id="resolveForm">
-          <p class="completed-action" id="completedActionText"></p>
-          <fieldset class="resolution-options">
-            <legend>Projectはどうなりましたか？</legend>
-            <label><input type="radio" name="resolution" value="continue" checked /> 続ける — 次のActionを決める</label>
-            <label><input type="radio" name="resolution" value="complete" /> 目標を達成した — Projectを完了</label>
-            <label><input type="radio" name="resolution" value="waiting" /> 相手・結果を待つ</label>
-            <label><input type="radio" name="resolution" value="on_hold" /> いったん保留する</label>
-          </fieldset>
-          <div id="continueFields">
-            <label><span>Action候補から選ぶ</span><select id="queuedActionSelect"><option value="">新しく入力する</option></select></label>
-            <label id="newNextActionField"><span>次のNext Action</span><textarea id="newNextActionInput" rows="3" maxlength="500"></textarea></label>
-          </div>
-          <div id="waitingFields" hidden>
-            <label><span>待っている相手・内容</span><input id="waitingForInput" maxlength="240" /></label>
-            <label><span>再確認日</span><input id="waitingReviewInput" type="date" /></label>
-          </div>
-          <div id="holdFields" hidden>
-            <label><span>見直し日</span><input id="holdReviewInput" type="date" /></label>
-          </div>
-          <p class="form-error" id="resolveFormError" role="alert" hidden></p>
-          <div class="editor-actions"><button id="resolveCancel" type="button">キャンセル</button><button class="save-button" id="resolveSave" type="submit">確定</button></div>
         </form>
       </section>
     </div>

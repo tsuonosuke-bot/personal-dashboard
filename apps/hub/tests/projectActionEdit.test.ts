@@ -1,4 +1,3 @@
-import { readClientScript } from "./clientScript.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -202,26 +201,6 @@ test("migrationは着手日・並び順を追加し、next の1件制約を残�
   assert.match(migration, /revoke all on function public\.update_project_action\(bigint, timestamptz, text, text, date, date\) from public, anon, authenticated;/);
   assert.match(migration, /grant execute on function public\.update_project_action\(bigint, timestamptz, text, text, date, date\) to service_role;/);
   assert.doesNotMatch(migration, /^\s*(begin|commit);/m);
-});
-
-test("Project詳細で、あとで行うActionを並べ替え・今やる・完了・編集でき、日付をチップで示す", async () => {
-  const [script, css] = await Promise.all([
-    readClientScript("projects"),
-    readFile(new URL("../public/projects.css", import.meta.url), "utf8"),
-  ]);
-  assert.match(script, /"X-Dashboard-Action": "project-action-update"/);
-  assert.match(script, /method: "PUT"/);
-  for (const operation of ["move_up", "move_down", "pin", "complete", "cancel"]) {
-    assert.match(script, new RegExp(`data-action-op="${operation}"`));
-  }
-  assert.match(script, /data-action-edit-open/);
-  assert.match(script, /name="startOn" type="date"/);
-  assert.match(script, /name="dueOn" type="date"/);
-  assert.match(script, /window\.confirm\("このActionを取り消しますか？"\)/);
-  assert.match(script, /日超過/);
-  assert.doesNotMatch(script, /<small>候補<\/small>/);
-  assert.match(css, /\.date-chip\.overdue/);
-  assert.match(css, /\.task-row \{/);
 });
 
 test("要確認は「activeなのに未完了のActionが1件もない」Project（#154）", () => {

@@ -6,15 +6,6 @@ import {
   loadProjectGoalStatus,
   saveProjectGoal,
 } from "../functions/_shared/projectGoals.ts";
-const goalsModulePath = "../public/projects/goals.js";
-const {
-  createCaptureRequest,
-  readCaptureDraft,
-  saveCaptureDraft,
-  reviewReasons,
-  goalProgress,
-  mergeReviewActions,
-} = await import(goalsModulePath);
 
 const stamp = "2026-10-27T00:00:00.123456+00:00";
 const env = { SUPABASE_URL: "https://test.supabase.co", SUPABASE_SECRET_KEY: "server-test-key" };
@@ -184,53 +175,4 @@ test("goal read/save failures do not return a zero or a claimed successful save"
       assert.equal((await result.json()).saved, undefined);
     },
   );
-});
-
-test("capture drafts survive unknown results without replacing the original request", () => {
-  const values = new Map<string, string>();
-  const storage = {
-    getItem: (key: string) => values.get(key) || null,
-    setItem: (key: string, value: string) => values.set(key, value),
-    removeItem: (key: string) => values.delete(key),
-  };
-  const pending = createCaptureRequest(
-    { id: 1, updatedAt: stamp },
-    "行動を試す",
-    capture.requestId,
-  );
-  const draft = { content: "行動を試す", pending };
-  saveCaptureDraft(storage, 1, draft);
-  assert.deepEqual(readCaptureDraft(storage, 1), draft);
-  assert.equal(readCaptureDraft(storage, 2), null);
-  values.set("project-capture:2", JSON.stringify(draft));
-  assert.equal(readCaptureDraft(storage, 2), null);
-  saveCaptureDraft(storage, 1, null);
-  assert.equal(readCaptureDraft(storage, 1), null);
-});
-
-test("portfolio data stays unknown without projection, while review reasons are deduplicated by Project", () => {
-  const project = { id: 1, needsAttention: true, stale: true, actions: [] };
-  assert.equal(goalProgress(project, null, "2026-10-26").weekDone, null);
-  assert.equal(goalProgress(project, goal, "2026-10-26").weekDone, 4);
-  assert.deepEqual(
-    reviewReasons(project, { targetOverdue: [project], overdue: [{ project }, { project }] }),
-    ["目標期限超過", "タスク期限超過 2件", "要確認", "更新なし"],
-  );
-});
-
-test("review retains all current-week completions when detail only returns a terminal page", () => {
-  const actions = Array.from({ length: 12 }, (_, index) => ({
-    id: index + 1,
-    status: "done",
-    completedAt: stamp,
-  }));
-  const previous = { actions };
-  const current = { actions: actions.slice(0, 10) };
-  const merged = mergeReviewActions(previous, current);
-  assert.equal(merged.filter((entry: { status: string }) => entry.status === "done").length, 12);
-  const reopened = mergeReviewActions(
-    { reviewActions: merged },
-    { actions: [{ ...actions[11], status: "queued" }] },
-  );
-  assert.equal(reopened.filter((entry: { status: string }) => entry.status === "done").length, 11);
 });

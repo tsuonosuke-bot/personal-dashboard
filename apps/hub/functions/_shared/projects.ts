@@ -250,6 +250,8 @@ export async function updateProject(env: DashboardEnv, input: ProjectUpdateInput
       outcome: input.outcome,
       theme: input.theme,
       target_on: input.targetOn,
+      ...(input.why !== undefined ? { why: input.why } : {}),
+      ...(input.kind !== undefined ? { kind: input.kind } : {}),
       updated_at: new Date().toISOString(),
     }),
   });

@@ -594,7 +594,7 @@ test("#343: the phone tab bar offers the same destinations as the page switcher"
 });
 
 test("pages use Japanese headings without English eyebrow labels or decorative backgrounds", async () => {
-  const files = ["habits/index.html", "projects/index.html", "writing/index.html", "projects/view.js", "projects.js", "writing.js"];
+  const files = ["habits/index.html", "projects/index.html", "writing/index.html", "projects/coach-view.js", "projects.js", "writing.js"];
   for (const file of files) {
     const source = await readFile(new URL(`../public/${file}`, import.meta.url), "utf8");
     assert.doesNotMatch(source, />(TODAY|THIS WEEK|HISTORY|MANAGE|HABIT|RECORD|NEW PROJECT|EDIT PROJECT|PROJECT|WRITING|NEXT ACTION|WAITING|ON HOLD|COMPLETED|NEEDS ATTENTION)</, file);
