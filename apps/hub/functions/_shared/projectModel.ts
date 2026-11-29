@@ -39,6 +39,8 @@ export interface ProjectRow {
   id?: unknown;
   title?: unknown;
   outcome?: unknown;
+  kind?: unknown;
+  why?: unknown;
   theme?: unknown;
   status?: unknown;
   target_on?: unknown;
@@ -134,10 +136,18 @@ export interface ProjectItem {
   updatedAt: string;
 }
 
+export const PROJECT_KINDS = ["achieve", "accumulate"] as const;
+export type ProjectKind = (typeof PROJECT_KINDS)[number];
+export const MAX_WHY_CHARS = 2_000;
+
 export interface Project {
   id: number;
   title: string;
   outcome: string;
+  /** 達成型か積み上げ型か（#365）。列が無い古いDBでは achieve。 */
+  kind: ProjectKind;
+  /** なぜやるか（#365）。 */
+  why: string | null;
   theme: string | null;
   status: ProjectStatus;
   targetOn: string | null;
@@ -205,6 +215,9 @@ export interface ProjectUpdateInput {
   theme: string | null;
   targetOn: string | null;
   originalUpdatedAt: string;
+  /** 送られたときだけ書き換える（#365）。 */
+  why?: string | null;
+  kind?: ProjectKind;
 }
 
 export type ProjectActionCreateInput =
@@ -327,6 +340,9 @@ function normalizeProjectRow(row: ProjectRow) {
   const id = positiveInteger(row.id);
   const title = requiredText(row.title, MAX_TITLE_CHARS);
   const outcome = requiredText(row.outcome, MAX_OUTCOME_CHARS);
+  const kind: ProjectKind | undefined = row.kind === undefined ? "achieve"
+    : (PROJECT_KINDS as readonly unknown[]).includes(row.kind) ? row.kind as ProjectKind : undefined;
+  const why = row.why === undefined ? null : optionalText(row.why, MAX_WHY_CHARS);
   const theme = optionalText(row.theme, MAX_THEME_CHARS);
   const targetOn = optionalDate(row.target_on);
   const reviewOn = optionalDate(row.review_on);
@@ -334,7 +350,7 @@ function normalizeProjectRow(row: ProjectRow) {
   const completedAt = row.completed_at === null ? null : timestamp(row.completed_at);
   const createdAt = timestamp(row.created_at);
   const updatedAt = timestamp(row.updated_at);
-  if (!id || !title || !outcome || theme === undefined || targetOn === undefined || reviewOn === undefined
+  if (!id || !title || !outcome || !kind || why === undefined || theme === undefined || targetOn === undefined || reviewOn === undefined
     || waitingFor === undefined || !isProjectStatus(row.status) || !createdAt || !updatedAt
     || (row.completed_at !== null && !completedAt)) {
     throw new DashboardError("SUPABASE_RESPONSE_INVALID", "projects returned invalid data.");
@@ -344,7 +360,7 @@ function normalizeProjectRow(row: ProjectRow) {
     || (row.status === "completed" && !completedAt)) {
     throw new DashboardError("SUPABASE_RESPONSE_INVALID", "projects returned inconsistent state.");
   }
-  return { id, title, outcome, theme, status: row.status, targetOn, reviewOn, waitingFor, completedAt, createdAt, updatedAt };
+  return { id, title, outcome, kind, why, theme, status: row.status, targetOn, reviewOn, waitingFor, completedAt, createdAt, updatedAt };
 }
 
 function normalizeActionRow(row: ProjectActionRow): ProjectAction {

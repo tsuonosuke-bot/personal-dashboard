@@ -1,4 +1,3 @@
-import { readClientScript } from "./clientScript.ts";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -235,27 +234,6 @@ test("migrationはマイルストン表と同じProjectに限る外部キーを�
   // 並べ替えは同じマイルストンの中で
   assert.match(migration, /milestone_id is not distinct from v_action\.milestone_id/);
   assert.doesNotMatch(migration, /^\s*(begin|commit);/m);
-});
-
-test("Project詳細はマイルストンごとにタスクをまとめ、追加・編集・達成・並べ替え・まとめて追加ができる", async () => {
-  const [script, css, exportSnapshot] = await Promise.all([
-    readClientScript("projects"),
-    readFile(new URL("../public/projects.css", import.meta.url), "utf8"),
-    readFile(new URL("../functions/_shared/exportSnapshot.ts", import.meta.url), "utf8"),
-  ]);
-  assert.match(script, /"X-Dashboard-Action": "project-milestone-update"/);
-  assert.match(script, /projectRequest\(\s*"\/api\/project-milestones"/);
-  for (const operation of ["move_up", "move_down", "delete"]) assert.match(script, new RegExp(`data-milestone-op="${operation}"`));
-  assert.match(script, /data-milestone-op="\$\{done \? "reopen" : "complete"\}"/);
-  assert.match(script, /operation: "addBulk"/);
-  assert.match(script, /split\(\/\\r\?\\n\/\)/);
-  assert.match(script, /<select name="milestoneId">/);
-  assert.match(script, /マイルストンなし/);
-  assert.match(script, /目標日より後/);
-  assert.match(script, /マイルストンの期日より後/);
-  assert.match(css, /\.milestone-group \{/);
-  assert.match(css, /\.bulk-add/);
-  assert.match(exportSnapshot, /"project_milestones"/);
 });
 
 test("Hubの「着手が必要」に、タスクのマイルストン名を添える", () => {

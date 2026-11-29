@@ -28,6 +28,9 @@ import {
   type ProjectActionUpdateInput,
   PROJECT_ACTION_OPERATIONS,
   type ProjectActionOperation,
+  MAX_WHY_CHARS,
+  PROJECT_KINDS,
+  type ProjectKind,
 } from "./projectModel.ts";
 import { validTodoSnapshot, type TodoSnapshot } from "./projectActionTodos.ts";
 
@@ -269,6 +272,7 @@ export async function readProjectUpdateInput(
 ): Promise<ValidationResult<ProjectUpdateInput>> {
   const parsed = await readJson(request);
   if (!parsed.ok) return parsed;
+  const optionalKeys = ["why", "kind"].filter((key) => key in parsed.value);
   if (
     !hasExactKeys(parsed.value, [
       "id",
@@ -277,6 +281,7 @@ export async function readProjectUpdateInput(
       "theme",
       "targetOn",
       "originalUpdatedAt",
+      ...optionalKeys,
     ])
   ) {
     return { ok: false, status: 400, error: "入力内容の形式が正しくありません。" };
@@ -291,7 +296,19 @@ export async function readProjectUpdateInput(
   if (!title || !outcome || theme === undefined || targetOn === undefined || !originalUpdatedAt) {
     return { ok: false, status: 400, error: "Projectの編集内容が正しくありません。" };
   }
-  return { ok: true, value: { id, title, outcome, theme, targetOn, originalUpdatedAt } };
+  const why = "why" in parsed.value ? optionalText(parsed.value.why, MAX_WHY_CHARS) : null;
+  if (why === undefined) return { ok: false, status: 400, error: `なぜやるかは${MAX_WHY_CHARS}文字以内で入力してください。` };
+  if ("kind" in parsed.value && !(PROJECT_KINDS as readonly unknown[]).includes(parsed.value.kind)) {
+    return { ok: false, status: 400, error: "Projectの型が正しくありません。" };
+  }
+  return {
+    ok: true,
+    value: {
+      id, title, outcome, theme, targetOn, originalUpdatedAt,
+      ...("why" in parsed.value ? { why } : {}),
+      ...("kind" in parsed.value ? { kind: parsed.value.kind as ProjectKind } : {}),
+    },
+  };
 }
 
 export async function readProjectActionCreateInput(

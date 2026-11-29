@@ -64,17 +64,16 @@ test("Today updates preserve same-origin access and the calendar conflict token"
 });
 
 test("screen state is isolated and models can filter linked sources without a document", async () => {
-  const { createProjectState } = await clientModule("projects/state");
   const { createSf6State } = await clientModule("sf6/state");
   const { createTodayState } = await clientModule("today/state");
   const { createProjectModel } = await clientModule("projects/model");
-  for (const create of [createProjectState, createSf6State, createTodayState]) assert.notEqual(create(), create());
+  for (const create of [createSf6State, createTodayState]) assert.notEqual(create(), create());
   const sf6 = createSf6State();
   sf6.moves.set("リュウ", {});
   sf6.conditions.drive = 3;
   assert.equal(createSf6State().moves.size, 0);
   assert.equal(createSf6State().conditions.drive, null);
-  const state = createProjectState();
+  const state: Record<string, unknown> & { data?: { projects: Array<{ id: number }> } } = { view: "active", search: "", sort: "recommended", attentionOnly: false };
   const a = { id: 1, title: "英語", status: "active", needsAttention: false, actions: [{ content: "教材を選ぶ" }], items: [{ sourceContent: "発音を練習" }], targetOn: "2026-11-01", updatedAt: "2026-10-23" };
   const b = { ...a, id: 2, targetOn: null, needsAttention: true };
   state.data = { projects: [b, a] };

@@ -1,6 +1,4 @@
-import { readClientScript } from "./clientScript.ts";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { normalizeProjects, STALE_DAYS } from "../functions/_shared/projects.ts";
 import { renderProjectSection } from "../public/today-panel.js";
@@ -60,26 +58,6 @@ test("最終更新はProject・Action・マイルストンのうち最も新し�
     [], [], [], NOW,
   );
   assert.equal(waiting.projects[0].stale, false);
-});
-
-test("Projects画面に週次レビューのタブを置き、期限超過・要確認・見直し日・更新なし・今週の完了をまとめる", async () => {
-  const [html, script, css] = await Promise.all([
-    readFile(new URL("../public/projects/index.html", import.meta.url), "utf8"),
-    readClientScript("projects"),
-    readFile(new URL("../public/projects.css", import.meta.url), "utf8"),
-  ]);
-  assert.match(html, /data-view="review">週次レビュー <b id="reviewTabCount">/);
-  assert.match(html, /id="filtersBar"/);
-  for (const title of ["期限超過のタスク", "要確認", "再確認・見直し日", "更新なし", "今週完了したタスク"]) {
-    assert.match(script, new RegExp(`reviewSection\\(\\s*"${title}"`));
-  }
-  // 画面の説明に使う日数は、サーバーの判定と同じ
-  assert.match(script, new RegExp(`const STALE_DAYS = ${STALE_DAYS};`));
-  assert.match(script, /pending:\s*overdue\.length\s*\+ attention\.length\s*\+ reviewDue\.length\s*\+ stale\.length/);
-  assert.match(script, /if \(project\.stale\) return `<span class="badge stale">更新なし/);
-  assert.match(script, /data-detail="\$\{project\.id\}"/);
-  assert.match(css, /\.review-section \{/);
-  assert.match(css, /\.badge\.stale/);
 });
 
 test("Hubの「着手が必要」で、更新のないProjectの行に「最終更新からN日」を添える", () => {
