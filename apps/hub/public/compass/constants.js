@@ -53,9 +53,9 @@ export const DEFER_ROUTE = "defer";
 // Inboxの詳細で最初から並べる振り分け先（予定・調査・開発・日記）。
 export const PRIMARY_INBOX_ROUTES = ["calendar", "knowledge", "github", "journal"];
 
-// 「その他の振り分け先」の並び。掘り下げる（執筆・問い）→ 続ける・意識する（習慣・Focus）→
-// 残す（欲しいもの・SF6）→ 今は決めない（保留）の順。
-export const MORE_INBOX_ROUTES = ["writing", "question", "habit", "focus", "wish", "sf6", "defer"];
+// 「その他の振り分け先」の並び。掘り下げる（執筆・問い）→ 意識する（Focus）→
+// 残す（欲しいもの・SF6）→ 今は決めない（保留）の順。習慣（Habits）は廃止した（#363）。
+export const MORE_INBOX_ROUTES = ["writing", "question", "focus", "wish", "sf6", "defer"];
 
 export const WISH_ROUTE = "wish";
 
@@ -66,7 +66,6 @@ export const inboxQuickRoutes = {
   journal: { label: "日記", description: "Journal候補として残す", intent: "keep", destination: "journal" },
   writing: { label: "執筆", description: "Writingで考えを育てる", intent: "explore", destination: "writing" },
   question: { label: "問い", description: "問いとして立て、材料を集める", intent: "explore", destination: "question" },
-  habit: { label: "習慣", description: "繰り返す行動にする", intent: "continue", destination: "habit" },
   focus: { label: "Focus", description: "意識し続ける", intent: "keep", destination: "focus" },
   wish: { label: "欲しいもの", description: "欲しいものとして残す" },
   sf6: { label: "SF6", description: "局面・手順・練習メニューへ" },
@@ -86,7 +85,7 @@ export const routeDestinationMeta = {
   calendar: { label: "Google Calendar", description: "タスク・予定・調査時間をメインカレンダーへ登録", internal: false },
   github: { label: "GitHub Issue", description: "ソフトウェアの実装候補として保存", internal: false },
   writing: { label: "Writing", description: "掘り下げたいエッセイ候補として登録", internal: true },
-  habit: { label: "Habits", description: "継続する習慣として登録", internal: true },
+  habit: { label: "Habits（廃止）", description: "継続する習慣として登録（2026-11に廃止）", internal: true },
   knowledge: { label: "Knowledge候補", description: "調査・検証後のDB登録候補として保存", internal: false },
   focus: { label: "Focus", description: "繰り返し意識したい言葉として登録", internal: true },
   journal: { label: "Journal候補", description: "その日の記録として保存する計画", internal: false },
@@ -96,7 +95,8 @@ export const routeDestinationMeta = {
 
 export const destinationsByIntent = {
   act: ["calendar", "github"],
-  continue: ["habit"],
+  // 「継続する」の行き先だったHabitsは廃止した（#363）。過去の振り分けの表示用に意図の名前だけ残す。
+  continue: [],
   explore: ["calendar", "knowledge", "writing"],
   keep: ["focus", "journal", "archive"],
   discard: ["archive"],
@@ -106,7 +106,6 @@ export const quickWantRoutes = {
   calendar: { label: "予定", description: "日付を決めて動く", intent: "act", destination: "calendar" },
   writing: { label: "執筆", description: "Writingで考えを育てる", intent: "explore", destination: "writing" },
   knowledge: { label: "調査", description: "Knowledge候補として残す", intent: "explore", destination: "knowledge" },
-  habit: { label: "習慣", description: "繰り返す行動にする", intent: "continue", destination: "habit" },
   focus: { label: "Focus", description: "意識し続ける", intent: "keep", destination: "focus" },
   github: { label: "開発", description: "GitHub候補として残す", intent: "act", destination: "github" },
   journal: { label: "日記", description: "Journal候補として残す", intent: "keep", destination: "journal" },

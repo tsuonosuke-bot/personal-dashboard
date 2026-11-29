@@ -15,7 +15,7 @@ import { type HomeSection } from "./homeSettings.ts";
 
 /** 各取得元を使うホームの欄。その欄がすべて非表示なら読まない。警告に使う取得元（knowledgeStatus・DB容量）は常に読む。 */
 export const HUB_SOURCE_SECTIONS = {
-  // closing（今日の締め）は Inbox・家計簿の未分類・日記の有無・Habit の件数を使う（#337）。
+  // closing（今日の締め）は Inbox・家計簿の未分類・日記の有無を使う（#337）。
   inbox: ["apps", "learning", "inbox", "closing"],
   wants: ["apps", "inbox"],
   focus: ["focus"],
@@ -25,7 +25,6 @@ export const HUB_SOURCE_SECTIONS = {
   knowledge: ["apps", "learning", "knowledge"],
   journal: ["journal"],
   journalTrend: ["journal", "closing"],
-  habits: ["apps", "closing"],
 } as const satisfies Record<string, readonly HomeSection[]>;
 type SkippableSource = keyof typeof HUB_SOURCE_SECTIONS;
 
@@ -55,7 +54,8 @@ export async function loadHub(env: HubEnv, now = new Date(), options: { sourceTi
   const skipped = skippedHubSources(options.hidden ?? []);
   const unlessSkipped = <T>(source: SkippableSource, work: () => Promise<T>): Promise<T> =>
     skipped.includes(source) ? Promise.reject(new HubError("HUB_SOURCE_SKIPPED", `${source} is hidden.`)) : work();
-  const [inbox, wants, focus, projects, writing, expenses, knowledge, knowledgeStatus, journal, journalTrend, habits] = await Promise.allSettled([
+  // Habitsは廃止した（#363）ので読まない。
+  const [inbox, wants, focus, projects, writing, expenses, knowledge, knowledgeStatus, journal, journalTrend] = await Promise.allSettled([
     unlessSkipped("inbox", () => fetchLocalHubSummary(env, "inbox", today)),
     unlessSkipped("wants", () => fetchLocalHubSummary(env, "wants", today)),
     unlessSkipped("focus", () => fetchLocalHubSummary(env, "focus", today)),
@@ -66,9 +66,8 @@ export async function loadHub(env: HubEnv, now = new Date(), options: { sourceTi
     fetchDashboardJson(env, "knowledge", knowledgeUrl, "/api/status"),
     unlessSkipped("journal", () => loadJournalMoments(env, now)),
     unlessSkipped("journalTrend", () => loadJournalTrend(env, now)),
-    unlessSkipped("habits", () => fetchLocalHubSummary(env, "habits", today)),
-  ].map((work) => sourceDeadline(work, timeout)) as [Promise<Awaited<ReturnType<typeof fetchLocalHubSummary>>>, Promise<Awaited<ReturnType<typeof fetchLocalHubSummary>>>, Promise<Awaited<ReturnType<typeof fetchLocalHubSummary>>>, Promise<Awaited<ReturnType<typeof fetchLocalHubSummary>>>, Promise<Awaited<ReturnType<typeof fetchLocalHubSummary>>>, Promise<FinanceHubSummary>, Promise<KnowledgeHubSummary>, Promise<unknown>, Promise<Awaited<ReturnType<typeof loadJournalMoments>>>, Promise<Awaited<ReturnType<typeof loadJournalTrend>>>, Promise<Awaited<ReturnType<typeof fetchLocalHubSummary>>>]);
-  const results = { inbox, wants, focus, projects, writing, expenses, knowledge, knowledgeStatus, journal, journalTrend, habits };
+  ].map((work) => sourceDeadline(work, timeout)) as [Promise<Awaited<ReturnType<typeof fetchLocalHubSummary>>>, Promise<Awaited<ReturnType<typeof fetchLocalHubSummary>>>, Promise<Awaited<ReturnType<typeof fetchLocalHubSummary>>>, Promise<Awaited<ReturnType<typeof fetchLocalHubSummary>>>, Promise<Awaited<ReturnType<typeof fetchLocalHubSummary>>>, Promise<FinanceHubSummary>, Promise<KnowledgeHubSummary>, Promise<unknown>, Promise<Awaited<ReturnType<typeof loadJournalMoments>>>, Promise<Awaited<ReturnType<typeof loadJournalTrend>>>]);
+  const results = { inbox, wants, focus, projects, writing, expenses, knowledge, knowledgeStatus, journal, journalTrend };
   const availability: HubAvailability = {
     inbox: inbox.status === "fulfilled",
     wants: wants.status === "fulfilled",
@@ -79,7 +78,6 @@ export async function loadHub(env: HubEnv, now = new Date(), options: { sourceTi
     knowledge: knowledge.status === "fulfilled",
     journal: journal.status === "fulfilled",
     journalTrend: journalTrend.status === "fulfilled",
-    habits: habits.status === "fulfilled",
   };
   // 非表示で読まなかった取得元は失敗に数えない。
   const loaded = Object.entries(results).filter(([name]) => !skipped.includes(name as SkippableSource));
@@ -100,7 +98,7 @@ export async function loadHub(env: HubEnv, now = new Date(), options: { sourceTi
     now,
     availability,
     journal.status === "fulfilled" ? journal.value : emptyJournalMoments(now),
-    habits.status === "fulfilled" ? { summary: habits.value.summary! } : null,
+    null,
     focus.status === "fulfilled" ? focus.value.items as FocusRow[] : [],
     knowledge.status === "fulfilled" ? knowledge.value.reviewStatus : null,
     [],

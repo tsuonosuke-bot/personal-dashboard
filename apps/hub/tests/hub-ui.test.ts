@@ -13,7 +13,8 @@ test("Hub keeps navigation and summary compact without a greeting hero", async (
   assert.doesNotMatch(script, /おはようございます|こんにちは。|おつかれさまです/);
   assert.match(html, /id="compassLink"/);
   assert.match(html, /id="projectsLink"/);
-  assert.match(html, /id="habitsLink"/);
+  // Habitsは廃止した（#363）
+  assert.doesNotMatch(html, /id="habitsLink"|id="todayHabits"|href="\/habits\/"/);
   assert.match(html, /id="financialLink"/);
   assert.match(html, /id="knowledgeLink"/);
   // 復習と習慣の数字カードは「今日やること」とKnowledgeの件数表示に置き換えた
@@ -31,7 +32,7 @@ test("Hub keeps navigation and summary compact without a greeting hero", async (
   // #317: Todayの操作位置を保ち、Focusは学習4段階より先に読む。CSSによる順序変更は使わない。
   assert.ok(html.indexOf('id="todayPanel"') < html.indexOf('id="focusTitle"'));
   assert.ok(html.indexOf('id="focusTitle"') < html.indexOf('id="learningTitle"'));
-  for (const id of ["todayDoneCounter", "todayAllDone", "todayTodos", "todayHabits", "todayProjects", "todaySheet", "todayToast"]) {
+  for (const id of ["todayDoneCounter", "todayAllDone", "todayTodos", "todayProjects", "todaySheet", "todayToast"]) {
     assert.match(html, new RegExp(`id="${id}"`));
   }
   assert.match(html, /id="inboxList"/);
@@ -224,7 +225,7 @@ test("Compass offers confirmation-safe quick routes for common Want destinations
   ]);
 
   assert.match(script, /writing:\s*\{[^}]*intent: "explore", destination: "writing"/);
-  assert.match(script, /habit:\s*\{[^}]*intent: "continue", destination: "habit"/);
+  assert.doesNotMatch(script, /habit:\s*\{[^}]*intent: "continue", destination: "habit"/);
   assert.match(script, /archive:\s*\{[^}]*intent: "discard", destination: "archive"/);
   assert.match(script, /data-quick-route=/);
   assert.match(script, /function startQuickWantRoute\(item, key\)/);
@@ -281,7 +282,7 @@ test("Compass exposes all nine first-class Inbox outcomes without hiding the det
   assert.match(script, /wish: \{ label: "欲しいもの"/);
   assert.match(script, /writing: \{ label: "執筆"[^}]*destination: "writing" \}/);
   assert.match(script, /knowledge: \{ label: "調査"[^}]*destination: "knowledge" \}/);
-  assert.match(script, /habit: \{ label: "習慣"[^}]*destination: "habit" \}/);
+  assert.doesNotMatch(script, /habit: \{ label: "習慣"[^}]*destination: "habit" \}/);
   assert.match(script, /focus: \{ label: "Focus"[\s\S]*destination: "focus" \}/);
   assert.match(script, /github: \{ label: "開発"[^}]*destination: "github" \}/);
   assert.match(script, /journal: \{ label: "日記"[^}]*destination: "journal" \}/);
@@ -360,11 +361,10 @@ test("Idea updates the ToDo tab count as soon as background loading finishes", a
 });
 
 test("Hub and personal dashboards use the requested page names and shared shell", async () => {
-  const [hub, idea, writing, habits, shell] = await Promise.all([
+  const [hub, idea, writing, shell] = await Promise.all([
     readFile(new URL("../public/index.html", import.meta.url), "utf8"),
     readFile(new URL("../public/compass/index.html", import.meta.url), "utf8"),
     readFile(new URL("../public/writing/index.html", import.meta.url), "utf8"),
-    readFile(new URL("../public/habits/index.html", import.meta.url), "utf8"),
     readFile(new URL("../public/dashboard-shell.css", import.meta.url), "utf8"),
   ]);
 
@@ -377,11 +377,9 @@ test("Hub and personal dashboards use the requested page names and shared shell"
   assert.doesNotMatch(hub, /class="app-icon"|class="quick-add-icon"|class="today-sec-icon"/);
   assert.doesNotMatch(idea, /class="dashboard-brand-mark idea"[^>]*>↗<\/span>/);
   assert.match(writing, /<h1>Writing<\/h1>/);
-  assert.match(habits, /<h1>Habits<\/h1>/);
   assert.match(idea, /dashboard-shell\.css/);
   assert.match(writing, /dashboard-shell\.css/);
-  assert.match(habits, /dashboard-shell\.css/);
-  for (const page of [idea, writing, habits]) {
+  for (const page of [idea, writing]) {
     assert.match(page, /<summary aria-label="ページを切り替える">/);
     assert.match(page, /class="dashboard-switcher-icon"/);
   }
@@ -444,12 +442,11 @@ test("every Hub page shares one header, the same page switcher and the phone tab
     hub: "../public/index.html",
     idea: "../public/compass/index.html",
     projects: "../public/projects/index.html",
-    habits: "../public/habits/index.html",
     sf6: "../public/sf6/index.html",
     writing: "../public/writing/index.html",
     status: "../public/status/index.html",
   };
-  const links = ["Idea", "Projects", "Writing", "Habits", "SF6", "Finance", "Knowledge", "接続状態"];
+  const links = ["Idea", "Projects", "Writing", "SF6", "Finance", "Knowledge", "接続状態"];
   for (const [page, path] of Object.entries(pages)) {
     const html = await readFile(new URL(path, import.meta.url), "utf8");
     assert.match(html, /<header class="dashboard-header">/, page);
@@ -523,7 +520,7 @@ test("Knowledge and Finance ship the same tab bar script and styles as the Hub",
   assert.match(financeHtml, /<script src="\.\/tabbar\.js" data-page="finance" data-hub="https:\/\/personal-dashboard-7md\.pages\.dev" defer><\/script>/);
   for (const app of [knowledgeApp, financeApp]) {
     const nav = app.match(/<nav aria-label="ダッシュボードを切り替え">([\s\S]*?)<\/nav>/)?.[1] || "";
-    assert.deepEqual([...nav.matchAll(/>([^<>{}]+)<\/(?:a|span)>/g)].map((match) => match[1]), ["Idea", "Projects", "Writing", "Habits", "SF6", "Finance", "Knowledge", "接続状態"]);
+    assert.deepEqual([...nav.matchAll(/>([^<>{}]+)<\/(?:a|span)>/g)].map((match) => match[1]), ["Idea", "Projects", "Writing", "SF6", "Finance", "Knowledge", "接続状態"]);
   }
 });
 

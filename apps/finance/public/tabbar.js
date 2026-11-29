@@ -1,7 +1,7 @@
 // Phone-width bottom tab bar shared by every page of the Hub, Knowledge and Finance dashboards.
 // Shared verbatim by personal-dashboard, knowledge-dashboard and financial-dashboard; each app styles
 // `.tabbar` in its own stylesheet (shown only at phone width) so dark mode is generated with the rest.
-// Usage: <script src="/tabbar.js" data-page="habits" data-hub="https://hub.example" defer></script>
+// Usage: <script src="/tabbar.js" data-page="projects" data-hub="https://hub.example" defer></script>
 // data-hub is the Hub origin for apps that are also served on their own domain. When the page is
 // already on that origin (Knowledge and Finance proxied under the Hub), links stay same-origin.
 (() => {
@@ -28,7 +28,6 @@
   ];
   const MORE = [
     { id: "projects", label: "Projects", href: "/projects/", glyph: "P" },
-    { id: "habits", label: "Habits", href: "/habits/", glyph: "✓" },
     { id: "sf6", label: "SF6", href: "/sf6/", glyph: "SF" },
     { id: "writing", label: "Writing", href: "/writing/", glyph: "W" },
     { id: "status", label: "接続状態", href: "/status/", icon: "status" },

@@ -32,7 +32,6 @@ export function createProjectView({
   markProjectReviewed,
   saveCaptureDraft,
   refreshCapture,
-  openProjectHabits,
   openProjectSchedule,
 }) {
   const statusLabels = {
@@ -604,7 +603,6 @@ export function createProjectView({
       <section class="detail-section"><header><h3>現在のNext Action</h3></header>${current}</section>
       ${actionForm}${resumeForm}${reviewControls}
       <section class="detail-section"><header><h3>道筋とあとで行うAction</h3><small>マイルストン${project.milestones.length}件 · 候補${queued.length}件</small></header>${queuedRows}${bulkAddForm(project)}${addMilestone}</section>
-      <section class="detail-section"><header><h3>目標を支える習慣</h3><button type="button" id="projectHabitsOpen">習慣と実績を確認</button></header></section>
       <section class="detail-section"><header><h3>関連するInbox／Wants</h3><small>${project.counts?.items ?? project.items.length}件</small></header>${relatedRows}${project.page?.itemsHasMore ? '<button type="button" data-items-more>さらに表示</button>' : ""}</section>
       <section class="detail-section" id="completedHistory"><header><h3>完了履歴</h3><small>${project.counts?.done ?? completed.length}件${remainingCompleted > 0 ? `中 ${shownCompleted.length}件を表示` : ""}</small></header>${completedRows}</section>`;
     els.detailBody.insertAdjacentHTML("beforeend", otherRows);
@@ -657,9 +655,6 @@ export function createProjectView({
     document
       .getElementById("detailResumeForm")
       ?.addEventListener("submit", (event) => saveProjectAction(event, project.id, "resume"));
-    document
-      .getElementById("projectHabitsOpen")
-      ?.addEventListener("click", () => openProjectHabits(project));
     els.detailBody
       .querySelectorAll("[data-review-mark]")
       .forEach((button) =>

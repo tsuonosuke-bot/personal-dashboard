@@ -1,6 +1,6 @@
 # Personal Hub
 
-Finance、Knowledge、Idea（Inbox / Wants / ToDo）、Writing、Habits、Journalの振り返りを束ねる個人用Hubです。ルートに全体サマリーを表示し、Ideaは `/compass/`、Writingは `/writing/`、Habitsは `/habits/` で利用できます。
+Finance、Knowledge、Idea（Inbox / Wants / ToDo）、Writing、Journalの振り返りを束ねる個人用Hubです。ルートに全体サマリーを表示し、Ideaは `/compass/`、Writingは `/writing/`、Habitsは `/habits/` で利用できます。
 
 - Production: https://personal-dashboard-7md.pages.dev/
 
@@ -65,7 +65,9 @@ Browser
 - 直近90日の `daily_journal.mood`（−2〜＋2）を気分のバロメーターとして表示。未記録日は空白にし、日付ごとの記録を一覧でも確認可能
 - 一部の接続先が失敗しても、取得できたセクションは表示を継続
 
-## Habitsの機能
+## Habitsの機能（2026-11に廃止）
+
+Habitsは使わなくなったため、画面とInboxの振り分け先から外した（#363）。以下は残しているデータとAPIの記録。
 
 - Habit画面からの直接登録と、Wantから振り分けたHabitの一元表示
 - 毎日・平日・毎週・頻度を固定しない、の4種類

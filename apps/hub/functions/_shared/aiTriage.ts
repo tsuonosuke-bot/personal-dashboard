@@ -10,8 +10,9 @@ const DEFAULT_ANTHROPIC_MODEL = "claude-haiku-5-5";
 /** 思考トークンもmax_tokensに含まれる。振り分けは短い応答なので思考はeffort lowで抑え、上限には余裕を持たせる。 */
 const MAX_OUTPUT_TOKENS = 6_000;
 
-const intents = ["act", "continue", "explore", "keep", "discard"] as const;
-const destinations = ["calendar", "github", "writing", "habit", "knowledge", "focus", "journal", "archive"] as const;
+// 「継続する」(Habits)は廃止した（#363）ので候補に出さない。
+const intents = ["act", "explore", "keep", "discard"] as const;
+const destinations = ["calendar", "github", "writing", "knowledge", "focus", "journal", "archive"] as const;
 const cadences = ["daily", "weekdays", "weekly", "flexible"] as const;
 
 type Intent = typeof intents[number];
@@ -23,7 +24,6 @@ const destinationSet = new Set<string>(destinations);
 const cadenceSet = new Set<string>(cadences);
 const allowedDestinations: Record<Intent, ReadonlySet<Destination>> = {
   act: new Set(["calendar", "github"]),
-  continue: new Set(["habit"]),
   explore: new Set(["calendar", "knowledge", "writing"]),
   keep: new Set(["focus", "journal", "archive"]),
   discard: new Set(["archive"]),
@@ -208,7 +208,7 @@ const suggestionSchema = {
           destination: { type: "string", enum: destinations },
           title: { type: "string", description: "A Japanese title, at most 240 characters." },
           detail: { type: "string", description: "Optional detail as a string, at most 2000 characters. Use an empty string when unnecessary." },
-          cadence: { anyOf: [{ type: "string", enum: cadences }, { type: "null" }] },
+          cadence: { type: "null", description: "Always null. Habits were retired." },
           reason: { type: "string", description: "A concise Japanese reason, at most 400 characters." },
         },
         required: ["intent", "destination", "title", "detail", "cadence", "reason"],
@@ -224,7 +224,6 @@ Canonical destinations:
 - calendar: every one-time task, appointment, deadline, or research session that the user wants to schedule. Google Calendar is the only source of truth for tasks and schedules.
 - github: a concrete software feature, bug, or technical improvement.
 - writing: an essay or reflection topic worth developing.
-- habit: a repeated behavior. Use cadence.
 - knowledge: a question or topic worth researching later into reusable knowledge. This destination is only a planned Knowledge candidate in Supabase; a later LLM batch researches it, checks duplicates and categories, and then registers supported findings in Knowledge. Do not require the learning to be already resolved.
 - focus: an enduring phrase or principle to keep visible.
 - journal: a personal moment, feeling, or daily reflection.
@@ -284,7 +283,7 @@ function normalizeSuggestion(value: unknown): AiTriageSuggestion {
     const cadence = raw.cadence === null
       ? null
       : typeof raw.cadence === "string" && cadenceSet.has(raw.cadence) ? raw.cadence as Cadence : undefined;
-    if (!title || detail === null || !reason || cadence === undefined || (destination === "habit" && cadence === null) || (destination !== "habit" && cadence !== null)) {
+    if (!title || detail === null || !reason || cadence === undefined || cadence !== null) {
       throw new DashboardError("AI_RESPONSE_INVALID", "AI route fields were invalid.");
     }
     return { intent, destination, title, detail, cadence, reason };

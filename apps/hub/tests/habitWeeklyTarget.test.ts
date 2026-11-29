@@ -144,17 +144,3 @@ test("migrationは週の回数を1〜7で追加し、既存の W: キーを実�
   assert.doesNotMatch(migration, /^\s*(begin|commit);/m);
 });
 
-test("Habits画面で週の回数を設定でき、今週の進み具合と先週の結果を出す", async () => {
-  const [html, script, css] = await Promise.all([
-    readFile(new URL("../public/habits/index.html", import.meta.url), "utf8"),
-    readFile(new URL("../public/habits.js", import.meta.url), "utf8"),
-    readFile(new URL("../public/habits.css", import.meta.url), "utf8"),
-  ]);
-  assert.match(html, /id="habitTarget"/);
-  assert.match(html, /過去の週も新しい目標で数え直します/);
-  assert.match(script, /targetPerWeek: els\.habitCadence\.value === "weekly" \? Number\(els\.habitTarget\.value\) : 1/);
-  assert.match(script, /今週 \$\{habit\.weeklyCount\}\/\$\{habit\.targetPerWeek\}回/);
-  assert.match(script, /先週の結果/);
-  assert.doesNotMatch(script, /weeklyDoneBeforeToday|今週完了/);
-  assert.match(css, /\.last-week \{/);
-});

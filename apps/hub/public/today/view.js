@@ -222,7 +222,7 @@ export function createTodayView({ state, els }) {
   function render() {
     const now = new Date();
     els.todos.innerHTML = renderTodoSection(state.todos, { compassUrl: state.compassUrl, showAll: state.showAllTodos, now });
-    els.habits.innerHTML = renderHabitSection(state.habits);
+    if (els.habits) els.habits.innerHTML = renderHabitSection(state.habits);
     els.projects.innerHTML = renderProjectSection(state.projects, { resolvingActionId: state.resolvingActionId, showAll: state.showAllProjects, now });
     renderHeader(now);
   }
@@ -232,9 +232,8 @@ export function createTodayView({ state, els }) {
     const count = completedTodayCount({ todos: state.todos.data, habits: state.habits.data, projects: state.projects.data }, now);
     els.counter.hidden = !loaded;
     els.counter.textContent = `✓ 今日 ${count}件完了`;
-    // ホームの「今日の締め」が、完了数と未記録のHabitを今日の欄と同じ値で出せるよう知らせる（#337）。
-    const habitsLeft = state.habits.data ? Math.max(0, habitGroups(state.habits.data).dailyTarget - habitGroups(state.habits.data).dailyDone) : null;
-    document.dispatchEvent(new CustomEvent("hub:today-change", { detail: { completed: loaded ? count : null, habitsLeft } }));
+    // ホームの「今日の締め」が、完了数を今日の欄と同じ値で出せるよう知らせる（#337）。
+    document.dispatchEvent(new CustomEvent("hub:today-change", { detail: { completed: loaded ? count : null } }));
     if (!state.todos.data || !state.habits.data) {
       els.allDone.hidden = true;
       return;
@@ -246,7 +245,7 @@ export function createTodayView({ state, els }) {
     els.allDone.hidden = !allDone;
     if (allDone) {
       const weeklyLeft = habits.weeklyTarget - habits.weeklyDone;
-      els.allDone.innerHTML = `<span aria-hidden="true">✓</span><div>今日の分はすべて完了しました<small>${count}件こなしました。${weeklyLeft > 0 ? `今週の習慣はあと${weeklyLeft}つです。` : "今週の習慣も完了です。"}</small></div>`;
+      els.allDone.innerHTML = `<span aria-hidden="true">✓</span><div>今日の分はすべて完了しました<small>${count}件こなしました。${habits.weeklyTarget === 0 ? "" : weeklyLeft > 0 ? `今週の習慣はあと${weeklyLeft}つです。` : "今週の習慣も完了です。"}</small></div>`;
     }
   }
   return { render };

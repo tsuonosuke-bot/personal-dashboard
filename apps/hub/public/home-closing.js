@@ -32,15 +32,12 @@ function journalRecorded(trend, index) {
 /** @type {typeof import("./home-closing.d.ts").closingView} */
 export function closingView({ summary, journalTrend, today, navigation }, now = new Date()) {
   if (jstHour(now) < CLOSING_HOUR) return { show: false, completed: null, rows: [], done: false };
-  // Habitは今日の欄の値（その場で記録すると変わる）を優先し、まだ読めていなければHub本体の件数を使う。
-  const habitsLeft = count(today?.habitsLeft) ?? count(summary?.remainingHabitsToday);
   const unclassified = count(summary?.unclassifiedExpenses);
   const inbox = count(summary?.pendingInbox);
   const todayJournal = journalRecorded(journalTrend, 89);
   const yesterdayJournal = journalRecorded(journalTrend, 88);
-  const known = [habitsLeft, unclassified, inbox, todayJournal, yesterdayJournal].filter((value) => value !== null);
+  const known = [unclassified, inbox, todayJournal, yesterdayJournal].filter((value) => value !== null);
   const rows = [
-    habitsLeft ? { key: "habits", label: `未記録のHabit ${habitsLeft}件`, href: "#todayPanel" } : null,
     todayJournal === false ? { key: "journal-today", label: "今日の日記がまだありません", href: null } : null,
     yesterdayJournal === false ? { key: "journal-yesterday", label: "昨日の日記がまだありません", href: null } : null,
     unclassified ? { key: "unclassified", label: `未分類の支出 ${unclassified}件`, href: navigation?.financial || "/finance/" } : null,

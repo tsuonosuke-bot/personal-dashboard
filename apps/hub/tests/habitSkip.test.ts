@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
   applyHabitLog,
@@ -156,19 +155,3 @@ test("Hub: 休んだ日は連続記録を切らず、今日の分母から外し
   assert.deepEqual(missedYesterday({ today: "2026-10-08", habits: [yesterdaySkipped] }), []);
 });
 
-test("migrationと画面: kind 列、記録シートの3択、休んだ日の印", async () => {
-  const [migration, html, script, css] = await Promise.all([
-    readFile(new URL("../supabase/migrations/202610100003_habit_log_skip.sql", import.meta.url), "utf8"),
-    readFile(new URL("../public/habits/index.html", import.meta.url), "utf8"),
-    readFile(new URL("../public/habits.js", import.meta.url), "utf8"),
-    readFile(new URL("../public/habits.css", import.meta.url), "utf8"),
-  ]);
-  assert.match(migration, /add column if not exists kind text not null default 'done'/);
-  assert.match(migration, /check \(kind in \('done', 'skip'\)\)/);
-  assert.doesNotMatch(migration, /^\s*(begin|commit);/m);
-  for (const value of ["done", "skip", "none"]) assert.match(html, new RegExp(`name="logKind" value="${value}"`));
-  assert.match(html, /／ 休んだ/);
-  assert.match(script, /day\.skipped\s*\? "／"/);
-  assert.match(script, /今日は休み/);
-  assert.match(css, /\.log-sheet-kind/);
-});

@@ -156,20 +156,9 @@ test("週次Habitは同じ週の別の日にも記録でき、1日1行の D: キ
   }
 });
 
-test("Habit画面は今日・今週・7日履歴とモバイル操作を備える", async () => {
-  const [html, script, css, shell] = await Promise.all([
-    readFile(new URL("../public/habits/index.html", import.meta.url), "utf8"),
-    readFile(new URL("../public/habits.js", import.meta.url), "utf8"),
-    readFile(new URL("../public/habits.css", import.meta.url), "utf8"),
-    readFile(new URL("../public/dashboard-shell.css", import.meta.url), "utf8"),
-  ]);
-  assert.match(html, /id="todayList"/);
-  assert.match(html, /id="weeklyList"/);
-  assert.match(html, /id="historyTable"/);
-  assert.match(html, /class="dashboard-primary" id="addHabitButton"/);
-  assert.doesNotMatch(html, /続けたいことを、軽く残す|id="dateLabel"|class="page-heading"/);
-  assert.match(script, /X-Dashboard-Action": "habit-log"/);
-  assert.match(script, /original: \{ updatedAt: editing\.updatedAt \}/);
-  assert.match(css, /@media \(max-width: 620px\)/);
-  assert.match(shell, /@media \(max-width: 680px\)/);
+test("Habitsは廃止した（#363）: /habits/ は廃止の案内だけを出し、記録の画面を読み込まない", async () => {
+  const html = await readFile(new URL("../public/habits/index.html", import.meta.url), "utf8");
+  assert.match(html, /Habitsは使わなくなりました/);
+  assert.doesNotMatch(html, /habits\.js/);
+  assert.doesNotMatch(html, /addHabitButton/);
 });

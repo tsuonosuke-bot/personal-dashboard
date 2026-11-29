@@ -57,7 +57,7 @@ export function renderTriageStart(item) {
     </div>
     <div class="triage-divider"><span>または自分で選ぶ</span></div>
     <div class="triage-options" id="triageIntentOptions">
-      ${Object.entries(routeIntentMeta).map(([key, meta]) => `<button class="triage-option" type="button" data-intent="${key}"><strong>${escapeHtml(meta.label)}</strong><span>${escapeHtml(meta.description)}</span></button>`).join("")}
+      ${Object.entries(routeIntentMeta).filter(([key]) => (destinationsByIntent[key] || []).length > 0).map(([key, meta]) => `<button class="triage-option" type="button" data-intent="${key}"><strong>${escapeHtml(meta.label)}</strong><span>${escapeHtml(meta.description)}</span></button>`).join("")}
     </div>
     ${state.triageSource === "inbox" ? '<button class="secondary-action" id="sf6TriageButton" type="button">SF6へ整理する</button>' : ""}
     <div class="drawer-actions"><button class="secondary-action" id="cancelTriage" type="button">戻る</button></div>`;

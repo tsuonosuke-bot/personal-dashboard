@@ -12,7 +12,7 @@ import { skipRequest, restoreRequest, withAdded, withRemoved, inboxMetaLabel } f
 
 const ids = [
   "sourceBadge", "refreshButton", "quickAddMenu", "dateLabel", "updatedLabel",
-  "compassLink", "projectsLink", "habitsLink", "financialLink", "knowledgeLink", "compassMeta", "projectsMeta", "writingMeta", "habitsMeta", "financialMeta", "knowledgeMeta",
+  "compassLink", "projectsLink", "financialLink", "knowledgeLink", "compassMeta", "projectsMeta", "writingMeta", "financialMeta", "knowledgeMeta",
   "batchAlert", "batchAlertList", "loadingState", "errorState", "errorMessage", "todayPanel",
   "retryButton", "hubContent", "learningStages", "focusList", "manageFocusButton", "focusModal", "focusModalBackdrop", "closeFocusButton",
   "focusMessage", "focusManageList", "inboxList", "inboxMeta", "writingLink", "expenseList", "journalList", "journalTrend", "journalMissingMeta", "allInboxLink", "allExpensesLink", "allKnowledgeLink",
@@ -71,7 +71,6 @@ function renderNavigation(navigation) {
   els.projectsLink.href = navigation.projects || "/projects/";
   els.financialLink.href = navigation.financial;
   els.knowledgeLink.href = navigation.knowledge;
-  els.habitsLink.href = navigation.habits;
   els.writingLink.href = navigation.writing || "/writing/";
   els.allInboxLink.href = `${navigation.compass || "/compass/"}?view=inbox`;
   els.allExpensesLink.href = navigation.financial;
@@ -147,7 +146,6 @@ function renderSummary(summary, navigation) {
   els.writingMeta.textContent = labeledCount("アイデア", summary.writingIdeas);
   els.financialMeta.textContent = formatYen(summary.currentMonthSpend);
   renderSpend(summary);
-  els.habitsMeta.textContent = labeledCount("残り", summary.remainingHabitsToday);
 }
 
 function renderSpend(summary) {

@@ -144,7 +144,7 @@ test("#335: a source is skipped only when every section that uses it is hidden",
   // 家計簿はアプリ一覧の件数と締めの未分類にも使うので、どれかが出ていれば読み続ける。
   assert.deepEqual(skippedHubSources(["expenses"]), []);
   assert.deepEqual(skippedHubSources(["apps", "expenses"]), ["writing"]);
-  assert.deepEqual(skippedHubSources(["apps", "expenses", "closing"]), ["writing", "expenses", "habits"]);
+  assert.deepEqual(skippedHubSources(["apps", "expenses", "closing"]), ["writing", "expenses"]);
 });
 
 test("#335: hidden sections are not fetched, are not reported as failures, and alerts still load", async (t) => {
@@ -162,7 +162,7 @@ test("#335: hidden sections are not fetched, are not reported as failures, and a
   assert.ok(requests.some((request) => request.path === "/api/status"));
   assert.equal(hub.source.state, "live");
   assert.deepEqual(hub.source.unavailable, []);
-  assert.deepEqual((hub.source as { skipped?: string[] }).skipped, ["writing", "expenses", "journal", "journalTrend", "habits"]);
+  assert.deepEqual((hub.source as { skipped?: string[] }).skipped, ["writing", "expenses", "journal", "journalTrend"]);
   assert.equal(hub.summary.currentMonthSpend, null);
 
   requests.length = 0;
@@ -210,11 +210,11 @@ test("#337: 今日の締めは夕方から出し、残っている記録だけ�
   assert.equal(msUntilClosing(morning), 9 * 60 * 60 * 1000);
   assert.equal(msUntilClosing(evening), 0);
 
-  const view = closingView({ summary, journalTrend: trend(false, false), today: { completed: 5, habitsLeft: 1 }, navigation }, evening);
+  const view = closingView({ summary, journalTrend: trend(false, false), today: { completed: 5 }, navigation }, evening);
   assert.equal(view.show, true);
   assert.equal(view.completed, 5);
-  // Habitは今日の欄の値を優先する。Inbox 0件は出さない
-  assert.deepEqual(view.rows.map((row) => row.label), ["未記録のHabit 1件", "今日の日記がまだありません", "昨日の日記がまだありません", "未分類の支出 3件"]);
+  // Habitsは廃止した（#363）ので出さない。Inbox 0件は出さない
+  assert.deepEqual(view.rows.map((row) => row.label), ["今日の日記がまだありません", "昨日の日記がまだありません", "未分類の支出 3件"]);
   assert.equal(view.rows.find((row) => row.key === "unclassified")?.href, "/finance/");
 
   const done = closingView({ summary: { remainingHabitsToday: 0, unclassifiedExpenses: 0, pendingInbox: 0 }, journalTrend: trend(true, true), today: null, navigation }, evening);

@@ -26,7 +26,6 @@ export function FinanceHeader({ error, loading, demoMode, reload, openHelp, open
                   <a href="/compass/">Idea</a>
                   <a href="/projects/">Projects</a>
                   <a href="/writing/">Writing</a>
-                  <a href="/habits/">Habits</a>
                   <a href="/sf6/">SF6</a>
                   <span aria-current="page">Finance</span>
                   <a href="/go/knowledge">Knowledge</a>

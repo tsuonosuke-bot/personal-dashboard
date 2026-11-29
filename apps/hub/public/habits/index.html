@@ -35,99 +35,23 @@
               </summary>
               <div class="dashboard-switcher-menu">
                 <nav aria-label="ダッシュボードを切り替え">
-                  <a href="/compass/">Idea</a><a href="/projects/">Projects</a><a href="/writing/">Writing</a><span aria-current="page">Habits</span><a href="/sf6/">SF6</a><a href="/go/financial">Finance</a><a href="/go/knowledge">Knowledge</a><a href="/status/">接続状態</a>
+                  <a href="/compass/">Idea</a><a href="/projects/">Projects</a><a href="/writing/">Writing</a><a href="/sf6/">SF6</a><a href="/go/financial">Finance</a><a href="/go/knowledge">Knowledge</a><a href="/status/">接続状態</a>
                 </nav>
                 <label class="theme-select"><span>表示</span><select data-theme-select aria-label="表示テーマ"><option value="system">自動</option><option value="light">ライト</option><option value="dark">ダーク</option></select></label>
               </div>
             </details>
-            <span class="source-badge" id="sourceBadge"><i></i><span>接続確認中</span></span>
-            <button class="dashboard-refresh" id="refreshButton" type="button" aria-label="データを再読み込み" title="再読み込み">↻</button><a class="dashboard-refresh dashboard-help" href="/help/#habits" title="ヘルプ" aria-label="ヘルプ">?</a>
-            <button class="dashboard-primary" id="addHabitButton" type="button"><span aria-hidden="true">＋</span><span>習慣を追加</span></button>
           </div>
         </div>
       </header>
 
       <main class="dashboard-main">
-        <section class="summary-grid" aria-label="Habitサマリー">
-          <div class="summary-card"><span>今日できた</span><strong id="completedToday">—</strong></div>
-          <div class="summary-card accent"><span>今日・今週の残り</span><strong id="remainingToday">—</strong></div>
-          <div class="summary-card"><span>継続中</span><strong id="activeHabits">—</strong></div>
-        </section>
-
-        <div class="state-card" id="loadingState" role="status"><span class="spinner"></span><p>Habitを読み込んでいます</p></div>
-        <div class="state-card error-state" id="errorState" role="alert" hidden><h2>Habitを読み込めませんでした</h2><p id="errorMessage"></p><button id="retryButton" type="button">再試行</button></div>
-
-        <div id="habitContent" hidden>
-          <section class="panel" aria-labelledby="todayTitle">
-            <div class="section-heading"><div><h2 id="todayTitle">今日</h2></div></div>
-            <div class="habit-list" id="todayList"></div>
-          </section>
-
-          <section class="panel weekly-panel" aria-labelledby="weeklyTitle">
-            <div class="section-heading"><div><h2 id="weeklyTitle">今週</h2></div><small id="weekLabel"></small></div>
-            <div class="habit-list" id="weeklyList"></div>
-          </section>
-
-          <section class="panel history-panel" aria-labelledby="historyTitle">
-            <div class="section-heading"><div><h2 id="historyTitle">履歴</h2></div><small>✓ 実施（•は後から記録・下線はメモあり）· ／ 休んだ · 記録なし — 対象外 · タップで記録・メモ（直近7日）</small></div>
-            <div class="history-controls">
-              <div class="history-period" role="group" aria-label="履歴の期間">
-                <button type="button" data-history-period="week" aria-pressed="true">週</button>
-                <button type="button" data-history-period="month" aria-pressed="false">月</button>
-              </div>
-              <div class="history-nav">
-                <button type="button" id="historyPrev" aria-label="前の期間">‹</button>
-                <strong id="historyLabel" aria-live="polite">—</strong>
-                <button type="button" id="historyNext" aria-label="次の期間">›</button>
-              </div>
-            </div>
-            <p class="history-status" id="historyStatus" role="status" hidden></p>
-            <div class="history-wrap" id="historyTable"></div>
-            <div class="history-wrap" id="historyWeekly"></div>
-          </section>
-
-          <section class="panel manage-panel" aria-labelledby="manageTitle">
-            <div class="section-heading"><div><h2 id="manageTitle">休止・アーカイブ</h2></div><small>履歴は保持されます</small></div>
-            <div class="manage-list" id="manageList"></div>
-          </section>
+        <div class="state-card" role="status">
+          <h2>Habitsは使わなくなりました</h2>
+          <p>2026年11月に廃止しました。これまでの習慣と実施記録はデータとして残しています。</p>
+          <p><a href="/">ホームへ戻る</a></p>
         </div>
       </main>
     </div>
-
-    <div class="modal-backdrop" id="habitModal" hidden>
-      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-        <div class="modal-head"><div><h2 id="modalTitle">習慣を追加</h2></div><button id="modalClose" type="button" aria-label="閉じる">×</button></div>
-        <form id="habitForm">
-          <label><span>習慣名 <b>必須</b></span><input id="habitName" maxlength="240" required placeholder="例：Pomeraで書く" /></label>
-          <label><span>目的・続けたい理由</span><textarea id="habitPurpose" maxlength="2000" rows="4" placeholder="空欄でも登録できます"></textarea></label>
-          <label><span>頻度</span><select id="habitCadence"><option value="daily">毎日</option><option value="weekdays">平日</option><option value="weekly">毎週</option><option value="flexible">頻度を固定しない</option></select></label>
-          <label id="targetField" hidden><span>週の回数</span><select id="habitTarget"><option value="1">週1回</option><option value="2">週2回</option><option value="3">週3回</option><option value="4">週4回</option><option value="5">週5回</option><option value="6">週6回</option><option value="7">週7回</option></select><small class="field-hint">回数や頻度を変えると、過去の週も新しい目標で数え直します。</small></label>
-          <label id="statusField" hidden><span>状態</span><select id="habitStatus"><option value="active">有効</option><option value="paused">休止</option><option value="archived">アーカイブ</option></select></label>
-          <p class="form-error" id="formError" role="alert" hidden></p>
-          <div class="form-actions"><button class="secondary-button" id="cancelButton" type="button">キャンセル</button><button class="primary-button" id="saveButton" type="submit">登録する</button></div>
-        </form>
-      </section>
-    </div>
-    <div class="modal-backdrop" id="logSheet" hidden>
-      <section class="modal log-sheet" role="dialog" aria-modal="true" aria-labelledby="logSheetTitle">
-        <div class="modal-head"><div><p id="logSheetDate"></p><h2 id="logSheetTitle">実施記録</h2></div><button id="logSheetClose" type="button" aria-label="閉じる">×</button></div>
-        <form id="logSheetForm">
-          <p class="log-sheet-status" id="logSheetStatus"></p>
-          <fieldset class="log-sheet-kind" id="logSheetKindField"><legend>この日は</legend>
-            <label><input type="radio" name="logKind" value="done" /><span>実施した</span></label>
-            <label><input type="radio" name="logKind" value="skip" /><span>休んだ</span></label>
-            <label><input type="radio" name="logKind" value="none" /><span>記録なし</span></label>
-          </fieldset>
-          <label id="logSheetNoteField"><span>ひとことメモ</span><textarea id="logSheetNote" maxlength="2000" rows="3" placeholder="例：朝のうちに終えられた"></textarea></label>
-          <p class="log-sheet-note-view" id="logSheetNoteView" hidden></p>
-          <p class="log-sheet-hint" id="logSheetHint" hidden></p>
-          <p class="form-error" id="logSheetError" role="alert" hidden></p>
-          <div class="form-actions"><button class="secondary-button" id="logSheetCancel" type="button">閉じる</button><button class="primary-button" id="logSheetSave" type="submit">保存する</button></div>
-        </form>
-      </section>
-    </div>
-    <div class="toast" id="toast" role="status" hidden></div>
-    <script src="/habits.js" type="module"></script>
-    <script src="/tabbar.js" data-page="habits" defer></script>
+    <script src="/tabbar.js" defer></script>
   </body>
 </html>

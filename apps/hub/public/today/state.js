@@ -26,7 +26,8 @@ export function todayElements(document) {
 export function createTodayState() {
   return {
     todos: { status: "loading", data: null, error: null },
-    habits: { status: "loading", data: null, error: null },
+    // Habitsは廃止した（#363）。集計は空のHabitとして扱い、読み込まない。
+    habits: { status: "ready", data: { habits: [] }, error: null },
     projects: { status: "loading", data: null, error: null },
     compassUrl: "/compass/",
     showAllTodos: false,

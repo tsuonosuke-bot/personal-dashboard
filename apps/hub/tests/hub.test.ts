@@ -338,11 +338,11 @@ test("hub route keeps the Supabase secret in server-side headers", async () => {
     });
     const body = await response.text();
     assert.equal(response.status, 200);
-    assert.equal(requests.length, 14);
-    assert.equal(requests.filter((entry) => entry.headers.apikey === "server-secret").length, 11);
+    assert.equal(requests.length, 13);
+    assert.equal(requests.filter((entry) => entry.headers.apikey === "server-secret").length, 10);
     assert.equal(requests.filter((entry) => entry.headers["X-Hub-Service"] === "hub-service-token-that-is-at-least-32-characters").length, 3);
     assert.equal(requests.filter((entry) => entry.url.includes("/daily_journal?")).length, 4);
-    assert.equal(requests.filter((entry) => entry.url.endsWith("/rpc/get_hub_local_summary")).length,6);
+    assert.equal(requests.filter((entry) => entry.url.endsWith("/rpc/get_hub_local_summary")).length,5);
     const expenseUrl = new URL(requests.find((entry) => entry.url.includes("finance") && entry.url.includes("/api/hub-summary"))!.url);
     assert.match(expenseUrl.searchParams.get("today") || "", /^\d{4}-\d{2}-\d{2}$/);
     assert.ok(requests.every((entry) => !entry.url.includes("secret")));
