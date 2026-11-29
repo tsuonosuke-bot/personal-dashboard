@@ -131,9 +131,12 @@ $$;
 
 -- A split original stays archived while it has active split cards: restoring it would
 -- schedule the same facts twice. PT409 makes PostgREST answer 409.
+-- SECURITY DEFINER so the check can read knowledge_splits for any role that may
+-- update knowledge (only service_role can read that table directly).
 create or replace function public.prevent_restoring_split_original()
 returns trigger
 language plpgsql
+security definer
 set search_path to 'public', 'pg_temp'
 as $$
 begin
@@ -254,6 +257,7 @@ as $$
   order by 1 desc, 6;
 $$;
 
+revoke all on function public.prevent_restoring_split_original() from public, anon, authenticated;
 revoke all on function public.split_knowledge(uuid, text, jsonb) from public, anon, authenticated;
 revoke all on function public.set_split_decision(uuid, text) from public, anon, authenticated;
 revoke all on function public.list_split_candidates() from public, anon, authenticated;
