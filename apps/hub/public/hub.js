@@ -1,6 +1,7 @@
 import { escapeHtml } from "./shared/html.js";
 import { spendDifference, unclassifiedToShow } from "./home-finance.js";
 import { closingView, msUntilClosing } from "./home-closing.js";
+import { REUNION_DISMISSED_KEY, reunionVisible, reunionInboxText, renderReunionBody } from "./home-reunion.js";
 import { readApiJson } from "./api-client.js";
 import { renderJournalTrendHtml, yesterdayMissing } from "./journal-trend.js";
 import { createTodayPanel } from "./today-panel.js";
@@ -18,7 +19,7 @@ const ids = [
   "focusMessage", "focusManageList", "inboxList", "inboxMeta", "writingLink", "expenseList", "journalList", "journalTrend", "journalMissingMeta", "allInboxLink", "allExpensesLink", "allKnowledgeLink",
   "inboxQuickForm", "inboxQuickInput", "inboxQuickSubmit", "inboxQuickError", "knowledgeQueueMeta", "reviewStats", "reviewMessage", "reviewQueueStart", "reviewLogLink",
   "expensesFoldMeta", "knowledgeFoldMeta", "expensesUnclassifiedMeta", "spendCompare", "unclassifiedLink",
-  "closingPanel", "closingCount", "closingDone", "closingList",
+  "closingPanel", "closingCount", "closingDone", "closingList", "reunionPanel", "reunionBody", "reunionClose",
   "homeSettingsButton", "homeSettingsModal", "homeSettingsBackdrop", "homeSettingsClose", "homeSettingsMessage", "homeSettingsList",
 ];
 
@@ -627,8 +628,50 @@ function applyHomeSections() {
 }
 
 /** 表示している欄のデータを読む。revealed を渡すと、新しく表示した欄の分だけ裏で取り直す。 */
+// 今日の再会（#361）。ほかの欄とは別に取り、待たせない。対象がない日・閉じた日は欄ごと出さない。
+let reunion = null;
+function reunionDismissedOn() {
+  try { return window.localStorage.getItem(REUNION_DISMISSED_KEY); } catch { return null; }
+}
+function renderReunion() {
+  const show = reunionVisible(reunion, reunionDismissedOn());
+  els.reunionPanel.hidden = !show;
+  els.reunionBody.innerHTML = show ? renderReunionBody(reunion.item) : "";
+}
+async function loadReunion() {
+  try {
+    const response = await fetch("/api/home-reunion", { headers: { Accept: "application/json" }, cache: "no-store" });
+    const payload = await readApiJson(response);
+    reunion = response.ok ? payload : null;
+  } catch {
+    reunion = null;
+  }
+  renderReunion();
+}
+els.reunionClose.addEventListener("click", () => {
+  try { if (reunion?.today) window.localStorage.setItem(REUNION_DISMISSED_KEY, reunion.today); } catch { /* 閉じるのはこの画面だけでもよい */ }
+  renderReunion();
+});
+els.reunionBody.addEventListener("click", async (event) => {
+  const button = event.target instanceof Element ? event.target.closest("[data-reunion-inbox]") : null;
+  if (!button || !reunion?.item) return;
+  button.disabled = true;
+  try {
+    const row = await inboxApi("POST", "inbox-create", { content: reunionInboxText(reunion.item) });
+    if (Number.isFinite(inboxState.pending) && Number.isSafeInteger(row.id)) {
+      inboxState = withAdded(inboxState, row);
+      renderInboxState();
+    }
+    today.notify("Inboxに入れました。Inboxで執筆・問いに振り分けられます");
+  } catch (error) {
+    today.notify(error instanceof Error ? error.message : "Inboxに入れられませんでした。");
+    button.disabled = false;
+  }
+});
+
 function loadHome(revealed = null) {
   if (!hiddenSections.includes("today") && (!revealed || revealed.includes("today"))) void today.load();
+  if (!hiddenSections.includes("reunion") && (!revealed || revealed.includes("reunion"))) void loadReunion();
   if (!revealed) void loadHub();
   else if (revealed.some((key) => key !== "today")) void loadHub({ silent: true });
 }

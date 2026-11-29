@@ -709,6 +709,26 @@ html[data-theme="dark"] {
 :root[data-theme="dark"] .transaction-money > small {
   color: var(--muted);
 }
+:root[data-theme="dark"] .reunion-reason {
+  color: var(--muted);
+}
+:root[data-theme="dark"] .reunion-title small {
+  color: var(--muted);
+}
+:root[data-theme="dark"] .reunion-text {
+  color: var(--ink);
+}
+:root[data-theme="dark"] .reunion-action {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--ink);
+  text-decoration: none;
+}
+:root[data-theme="dark"] .reunion-action:hover {
+  border-color: var(--green);
+  color: var(--green);
+}
 :root[data-theme="dark"] .closing-count {
   color: var(--muted);
 }

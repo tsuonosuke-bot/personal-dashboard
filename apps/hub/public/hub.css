@@ -328,6 +328,16 @@ a.today-row-title:hover { text-decoration: underline; }
 .transaction-money > small { margin: 0; color: var(--muted); font-size: 12px; }
 
 /* 今日の締め（#337）。夕方以降に、残っている記録への導線だけを並べる */
+/* 今日の再会（#361）: 1件だけ。理由の1行・題名・本文の抜粋・操作 */
+.reunion-panel { display: grid; gap: 6px; }
+.reunion-reason { margin: 0; color: var(--muted); font-size: 12px; }
+.reunion-title { margin: 0; display: flex; align-items: baseline; gap: 6px; font-size: 14px; font-weight: 600; }
+.reunion-title small { color: var(--muted); font-size: 12px; font-weight: 500; }
+.reunion-text { margin: 0; color: var(--ink); font-size: 13px; line-height: 1.6; }
+.reunion-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.reunion-action { min-height: 36px; display: inline-flex; align-items: center; padding: 4px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: transparent; color: var(--ink); font: inherit; font-size: 13px; text-decoration: none; cursor: pointer; }
+.reunion-action:hover { border-color: var(--green); color: var(--green); }
+.reunion-action:disabled { opacity: .5; cursor: default; }
 .closing-panel .section-heading { justify-content: flex-start; }
 .closing-count { color: var(--muted); font-size: 12px; font-weight: 600; }
 .closing-done { margin: 0; color: var(--muted); font-size: 12px; }
@@ -512,6 +522,7 @@ html[data-home-hidden~="expenses"] [data-home-section="expenses"],
 html[data-home-hidden~="knowledge"] [data-home-section="knowledge"],
 html[data-home-hidden~="journal"] [data-home-section="journal"],
 html[data-home-hidden~="closing"] [data-home-section="closing"] { display: none !important; }
+html[data-home-hidden~="reunion"] [data-home-section="reunion"] { display: none !important; }
 .home-settings-list { display: grid; gap: 2px; padding: 4px 0 8px; }
 .home-settings-row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 4px; cursor: pointer; font-size: 14px; }
 .home-theme { display: flex; align-items: center; gap: 10px; min-height: 40px; margin-top: 4px; padding: 8px 4px 0; border-top: 1px solid var(--border); font-size: 14px; }
