@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getSplitCandidates, keepKnowledgeUnsplit, runSplitCheck } from "../lib/api";
 import type { SplitCandidate } from "../types";
 import { SplitEditor } from "./SplitEditor";
@@ -31,8 +31,14 @@ export function SplitCandidatesPanel({ onSplit }: Props) {
     }
   }, []);
 
+  /** 画面を離れたら、続きの判定を止める。 */
+  const mounted = useRef(true);
   useEffect(() => {
+    mounted.current = true;
     void load();
+    return () => {
+      mounted.current = false;
+    };
   }, [load]);
 
   /** 未判定がなくなるまで20件ずつ判定する。途中で失敗したら止めて、判定できた分を表示する。 */
@@ -41,7 +47,7 @@ export function SplitCandidatesPanel({ onSplit }: Props) {
     setError(null);
     try {
       let remaining = unchecked;
-      while (remaining > 0) {
+      while (remaining > 0 && mounted.current) {
         const result = await runSplitCheck();
         remaining = result.unchecked;
         setUnchecked(remaining);
@@ -85,7 +91,7 @@ export function SplitCandidatesPanel({ onSplit }: Props) {
         <span className="muted">{unchecked > 0 ? `未判定 ${unchecked}件` : "すべて判定済み"}</span>
         {unchecked > 0 && (
           <button type="button" onClick={() => void check()} disabled={checking}>
-            {checking ? "判定中…" : "AIで判定する"}
+            {checking ? `判定中… 残り${unchecked}件` : "AIで判定する"}
           </button>
         )}
       </div>
@@ -106,7 +112,7 @@ export function SplitCandidatesPanel({ onSplit }: Props) {
             {splittingId === item.id ? (
               <SplitEditor
                 knowledgeId={item.id}
-                contentVersion={item.content_version}
+                contentKey={item.content_key}
                 onCancel={() => setSplittingId(null)}
                 onDone={() => void finishSplit(item.id)}
               />

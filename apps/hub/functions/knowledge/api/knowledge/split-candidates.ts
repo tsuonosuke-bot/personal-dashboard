@@ -48,7 +48,7 @@ export const onRequest = async (context: FunctionContext): Promise<Response> => 
                 category: typeof row.category === "string" ? row.category : "",
                 mastery: typeof row.mastery === "string" ? row.mastery : "",
                 times_asked: typeof row.times_asked === "number" ? row.times_asked : 0,
-                content_version: typeof row.content_version === "number" ? row.content_version : 0,
+                content_key: typeof row.content_key === "string" ? row.content_key : null,
               },
             ]
           : [],

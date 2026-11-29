@@ -669,13 +669,13 @@ export async function getKnowledgeSplit(knowledgeId: string): Promise<KnowledgeS
 }
 
 /** AIの分け方の案。保存はしない。 */
-export async function suggestKnowledgeSplit(knowledgeId: string): Promise<{ cards: SplitCardDraft[]; content_version: number }> {
+export async function suggestKnowledgeSplit(knowledgeId: string): Promise<{ cards: SplitCardDraft[]; content_key: string | null }> {
   return parseSplitSuggestion(await postReviewQueue(splitPath(knowledgeId), { action: "suggest" }));
 }
 
 /** 確認した案でカードを分ける。元のナレッジはアーカイブし、分けたカードを新しく作る。 */
-export async function splitKnowledge(knowledgeId: string, expectedVersion: number, cards: SplitCardDraft[]): Promise<void> {
-  await postReviewQueue(splitPath(knowledgeId), { action: "split", expected_version: expectedVersion, cards });
+export async function splitKnowledge(knowledgeId: string, expectedKey: string | null, cards: SplitCardDraft[]): Promise<void> {
+  await postReviewQueue(splitPath(knowledgeId), { action: "split", expected_key: expectedKey, cards });
 }
 
 /** 分けずにこのままにする（候補に二度と出さない）。 */

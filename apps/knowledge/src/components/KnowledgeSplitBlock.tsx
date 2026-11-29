@@ -60,7 +60,7 @@ export function KnowledgeSplitBlock({ knowledge, onSplit }: Props) {
         (splitting ? (
           <SplitEditor
             knowledgeId={knowledge.id}
-            contentVersion={knowledge.content_version}
+            contentKey={null}
             onCancel={() => setSplitting(false)}
             onDone={() => {
               setSplitting(false);

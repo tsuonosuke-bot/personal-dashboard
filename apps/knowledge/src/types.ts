@@ -127,7 +127,8 @@ export interface SplitCandidate {
   category: string;
   mastery: string;
   times_asked: number;
-  content_version: number;
+  /** 判定した時点の本文のキー。分ける前に本文が編集されていないかの確認に使う。 */
+  content_key: string | null;
 }
 
 /** 分けたあとの1枚。target・answer はそのカードで毎回問うことと、その答え。 */

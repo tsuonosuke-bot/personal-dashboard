@@ -381,7 +381,7 @@ export function parseSplitCandidates(value: unknown): { items: SplitCandidate[];
         category: stringValue(item, "category", entity),
         mastery: stringValue(item, "mastery", entity),
         times_asked: countValue(item, "times_asked", entity),
-        content_version: countValue(item, "content_version", entity),
+        content_key: optionalText(item, "content_key", entity),
       };
     }),
     unchecked: countValue(value, "unchecked", entity),
@@ -394,7 +394,7 @@ export function parseSplitCheckResult(value: unknown): { checked: number; unchec
   return { checked: countValue(value, "checked", entity), unchecked: countValue(value, "unchecked", entity) };
 }
 
-export function parseSplitSuggestion(value: unknown): { cards: SplitCardDraft[]; content_version: number } {
+export function parseSplitSuggestion(value: unknown): { cards: SplitCardDraft[]; content_key: string | null } {
   const entity = "分け方の案";
   if (!isRecord(value) || !Array.isArray(value.cards)) return fail(entity);
   return {
@@ -407,7 +407,7 @@ export function parseSplitSuggestion(value: unknown): { cards: SplitCardDraft[];
         answer: stringValue(card, "answer", entity),
       };
     }),
-    content_version: countValue(value, "content_version", entity),
+    content_key: optionalText(value, "content_key", entity),
   };
 }
 

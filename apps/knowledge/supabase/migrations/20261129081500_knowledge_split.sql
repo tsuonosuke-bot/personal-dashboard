@@ -36,11 +36,13 @@ grant select, insert, update, delete on table public.knowledge_splits to service
 
 -- Split p_parent into 2 to 10 new cards. p_children is an array of
 -- {title, explanation, target, answer}. Fails (and changes nothing) when the
--- parent was edited since p_expected_version, is archived, or is itself a split
--- child. Returns the new cards' ids in order.
+-- parent's text was edited since p_expected_key (knowledge_content_key; null skips
+-- the check), it is archived, it was already split, or it is itself a split child.
+-- The text key is used rather than content_version, which every recorded answer
+-- also bumps. Returns the new cards' ids in order.
 create or replace function public.split_knowledge(
   p_parent uuid,
-  p_expected_version bigint,
+  p_expected_key text,
   p_children jsonb
 )
 returns uuid[]
@@ -71,16 +73,18 @@ begin
   if not found or k.archived then
     raise exception 'knowledge not found' using errcode = 'PT404';
   end if;
-  if k.content_version <> p_expected_version then
+  if p_expected_key is not null and public.knowledge_content_key(k) <> p_expected_key then
     raise exception 'knowledge was edited' using errcode = 'PT409';
   end if;
-  if exists (select 1 from public.knowledge_splits s where s.child_id = p_parent) then
+  if exists (select 1 from public.knowledge_splits s where s.child_id = p_parent or s.parent_id = p_parent) then
     raise exception 'a split card cannot be split again' using errcode = '22023';
   end if;
 
   for child in
-    select parsed.*, ordinality::integer as position
-    from jsonb_to_recordset(p_children) with ordinality as parsed(title text, explanation text, target text, answer text)
+    select parsed.title, parsed.explanation, parsed.target, parsed.answer, parsed.ord::integer as position
+    from rows from (
+      jsonb_to_recordset(p_children) as (title text, explanation text, target text, answer text)
+    ) with ordinality as parsed(title, explanation, target, answer, ord)
   loop
     v_title := nullif(btrim(coalesce(child.title, '')), '');
     v_explanation := nullif(btrim(coalesce(child.explanation, '')), '');
@@ -104,10 +108,10 @@ begin
     returning id into v_id;
 
     insert into public.knowledge_splits (parent_id, child_id, position) values (p_parent, v_id, child.position);
-    insert into public.review_targets (knowledge_id, target, answer, answer_kind, target_source, target_version)
+    insert into public.review_targets (knowledge_id, target, answer, answer_kind, target_source, target_content_key)
     select v_id, v_target, v_answer,
       case when char_length(v_answer) > 40 then 'explain' else 'short' end,
-      'user', kk.content_version
+      'user', public.knowledge_content_key(kk)
     from public.knowledge kk where kk.id = v_id;
     v_ids := v_ids || v_id;
   end loop;
@@ -125,6 +129,30 @@ begin
 end
 $$;
 
+-- A split original stays archived while it has active split cards: restoring it would
+-- schedule the same facts twice. PT409 makes PostgREST answer 409.
+create or replace function public.prevent_restoring_split_original()
+returns trigger
+language plpgsql
+set search_path to 'public', 'pg_temp'
+as $$
+begin
+  if old.archived and not new.archived and exists (
+    select 1 from public.knowledge_splits s
+    join public.knowledge c on c.id = s.child_id
+    where s.parent_id = new.id and c.archived = false
+  ) then
+    raise exception 'a split original cannot be restored while its split cards are active' using errcode = 'PT409';
+  end if;
+  return new;
+end
+$$;
+
+drop trigger if exists knowledge_prevent_restoring_split_original on public.knowledge;
+create trigger knowledge_prevent_restoring_split_original
+before update of archived on public.knowledge
+for each row execute function public.prevent_restoring_split_original();
+
 -- The owner's answer for a split candidate: 'keep' takes it off the list for good,
 -- null puts it back.
 create or replace function public.set_split_decision(p_knowledge_id uuid, p_decision text)
@@ -137,7 +165,7 @@ begin
     raise exception 'invalid split decision' using errcode = '22023';
   end if;
   if not exists (select 1 from public.knowledge k where k.id = p_knowledge_id and k.archived = false) then
-    raise exception 'knowledge not found' using errcode = 'P0002';
+    raise exception 'knowledge not found' using errcode = 'PT404';
   end if;
   insert into public.review_targets as r (knowledge_id, split_decision) values (p_knowledge_id, p_decision)
   on conflict (knowledge_id) do update set split_decision = p_decision, updated_at = now();
@@ -155,18 +183,18 @@ returns table(
   category text,
   mastery text,
   times_asked integer,
-  content_version bigint
+  content_key text
 )
 language sql
 stable
 set search_path to 'public', 'pg_temp'
 as $$
-  select k.id, k.title, k.explanation, k.category, k.mastery, k.times_asked, k.content_version
+  select k.id, k.title, k.explanation, k.category, k.mastery, k.times_asked, public.knowledge_content_key(k)
   from public.knowledge k
   join public.review_targets r on r.knowledge_id = k.id
   where k.archived = false
     and r.compound = true
-    and r.compound_checked_version = k.content_version
+    and r.compound_content_key = public.knowledge_content_key(k)
     and r.split_decision is null
     and not exists (select 1 from public.knowledge_splits s where s.child_id = k.id)
   order by k.times_asked desc, k.created_at, k.id;
@@ -192,7 +220,7 @@ as $$
     from public.knowledge k
     left join public.review_targets r on r.knowledge_id = k.id
     where k.archived = false
-      and r.compound_checked_version is distinct from k.content_version
+      and r.compound_content_key is distinct from public.knowledge_content_key(k)
       and not exists (select 1 from public.knowledge_splits s where s.child_id = k.id)
   )
   select p.id, p.title, p.explanation, p.category, p.content_version, (select count(*)::integer from pending)
@@ -210,7 +238,7 @@ returns table(
   title text,
   mastery text,
   archived boolean,
-  position smallint
+  "position" smallint
 )
 language sql
 stable
@@ -226,19 +254,19 @@ as $$
   order by 1 desc, 6;
 $$;
 
-revoke all on function public.split_knowledge(uuid, bigint, jsonb) from public, anon, authenticated;
+revoke all on function public.split_knowledge(uuid, text, jsonb) from public, anon, authenticated;
 revoke all on function public.set_split_decision(uuid, text) from public, anon, authenticated;
 revoke all on function public.list_split_candidates() from public, anon, authenticated;
 revoke all on function public.list_compound_check_items(integer) from public, anon, authenticated;
 revoke all on function public.get_knowledge_split(uuid) from public, anon, authenticated;
-grant execute on function public.split_knowledge(uuid, bigint, jsonb) to service_role;
+grant execute on function public.split_knowledge(uuid, text, jsonb) to service_role;
 grant execute on function public.set_split_decision(uuid, text) to service_role;
 grant execute on function public.list_split_candidates() to service_role;
 grant execute on function public.list_compound_check_items(integer) to service_role;
 grant execute on function public.get_knowledge_split(uuid) to service_role;
 
 insert into public.dashboard_schema_versions (app_id, migration, updated_at)
-values ('knowledge-dashboard', '20261129100000_knowledge_split', now())
+values ('knowledge-dashboard', '20261129081500_knowledge_split', now())
 on conflict (app_id) do update
 set migration = excluded.migration,
     updated_at = excluded.updated_at;

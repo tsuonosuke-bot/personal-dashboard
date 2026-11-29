@@ -16,7 +16,8 @@ import { isRecord } from "./reviewQueue.ts";
 export const MIN_SPLIT_CARDS = 2;
 export const MAX_SPLIT_CARDS = 10;
 const MAX_TITLE_CHARS = 200;
-const MAX_EXPLANATION_CHARS = 10_000;
+/** 分けたカードの説明の上限。10枚分のリクエストが受け付けの上限（2万字）に収まるようにする。 */
+export const MAX_SPLIT_EXPLANATION_CHARS = 800;
 
 export interface SplitCard {
   title: string;
@@ -166,10 +167,25 @@ export async function suggestSplit(
   if (!result.ok) return { ok: false, error: errorText(result.error) };
   const raw =
     isRecord(result.input) && Array.isArray(result.input.cards) ? result.input.cards : null;
-  const parsed = raw ? readSplitCards(raw) : null;
-  if (!parsed || !parsed.ok)
+  // 1枚の不備で案全体を捨てない。長すぎる説明は切り、使えないカードだけを外し、上限を超えた分は落とす。
+  const cards = (raw ?? [])
+    .flatMap((entry) => {
+      if (!isRecord(entry)) return [];
+      const trimmed = {
+        ...entry,
+        explanation:
+          typeof entry.explanation === "string"
+            ? entry.explanation.trim().slice(0, MAX_SPLIT_EXPLANATION_CHARS)
+            : "",
+      };
+      const one = readSplitCards([trimmed, trimmed]);
+      return one.ok ? [one.value[0]] : [];
+    })
+    .slice(0, MAX_SPLIT_CARDS);
+  if (cards.length < MIN_SPLIT_CARDS) {
     return { ok: false, error: "AIの分け方の案を読み取れませんでした。もう一度試してください。" };
-  return { ok: true, cards: parsed.value };
+  }
+  return { ok: true, cards };
 }
 
 function text(
@@ -207,7 +223,7 @@ export function readSplitCards(
     const explanation = text(
       entry.explanation,
       `${index + 1}枚目の説明`,
-      MAX_EXPLANATION_CHARS,
+      MAX_SPLIT_EXPLANATION_CHARS,
       false,
     );
     if (!explanation.ok) return explanation;

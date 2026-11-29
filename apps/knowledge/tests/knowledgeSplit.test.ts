@@ -70,7 +70,7 @@ test("分ける操作は、版を付けて split_knowledge に渡し、編集済
       const response = await splitRoute({
         request: browserRequest(`/knowledge/api/knowledge/${K1}/split`, {
           action: "split",
-          expected_version: 4,
+          expected_key: "0123456789abcdef0123456789abcdef",
           cards: [card("a"), card("b")],
         }),
         env,
@@ -78,7 +78,7 @@ test("分ける操作は、版を付けて split_knowledge に渡し、編集済
       });
       assert.equal(response.status, 200);
       assert.deepEqual(await response.json(), { id: K1, children: ["c1", "c2"] });
-      assert.equal(calls[0].body.p_expected_version, 4);
+      assert.equal(calls[0].body.p_expected_key, "0123456789abcdef0123456789abcdef");
       assert.equal((calls[0].body.p_children as unknown[]).length, 2);
     },
   );
@@ -88,7 +88,7 @@ test("分ける操作は、版を付けて split_knowledge に渡し、編集済
       const response = await splitRoute({
         request: browserRequest(`/knowledge/api/knowledge/${K1}/split`, {
           action: "split",
-          expected_version: 4,
+          expected_key: "0123456789abcdef0123456789abcdef",
           cards: [card("a"), card("b")],
         }),
         env,
@@ -103,8 +103,8 @@ test("分ける操作は、版を付けて split_knowledge に渡し、編集済
     },
     async () => {
       for (const body of [
-        { action: "split", cards: [card("a"), card("b")] },
-        { action: "split", expected_version: 4, cards: [card("a")] },
+        { action: "split", expected_key: "not-a-key", cards: [card("a"), card("b")] },
+        { action: "split", expected_key: null, cards: [card("a")] },
         { action: "merge" },
       ]) {
         const response = await splitRoute({

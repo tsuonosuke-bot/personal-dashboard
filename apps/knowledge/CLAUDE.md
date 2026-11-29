@@ -142,8 +142,9 @@ Supabase project ref: `plwlxwidpqbunugfxjhp`
 - `split_knowledge(p_parent, p_expected_version, p_children)`: 2〜10枚を1トランザクションで作る。分けたカードは元の category・tags・priority・knowledge_kind・
   source_note・claim_evidence・learned_on を引き継ぐ新しいカード（未学習、四択から）で、最初の期限は1日ずつずらす（新規の1日の枠はそのまま効く）。
   各カードに確定した問う対象（`review_targets`、`user`）を付け、元の出題待ちの問題は `discarded_reason = 'split'` で破棄する。
-  編集済みは `PT409`（409）、アーカイブ済み・存在しないは `PT404`（404）、分けたカードをさらに分けると 22023
-- 分ける候補は `list_split_candidates`（今の版で `compound = true`、`split_decision` が空、分けたカードではない）。「そのまま」は `set_split_decision(..., 'keep')`。
+  本文を編集済み（`knowledge_content_key` が違う）は `PT409`（409）、アーカイブ済み・存在しないは `PT404`（404）、分けたカードをさらに分けると 22023
+- 分けた元は、分けたカードが残っている間は復元できない（トリガー `prevent_restoring_split_original`、`PT409`）。
+- 分ける候補は `list_split_candidates`（今の本文で `compound = true`、`split_decision` が空、分けたカードではない）。「そのまま」は `set_split_decision(..., 'keep')`。
   未判定のカードは `list_compound_check_items` から20件ずつAIで判定し、`save_review_targets` で `compound` を保存する（`POST /api/knowledge/split-candidates`）
 - API: `GET/POST /api/knowledge/split-candidates`、`GET/POST /api/knowledge/:id/split`（`action`: suggest・split・keep・undecide）。
   画面は整理ページの「分ける候補」タブ（`?view=organize&tab=split`）と、ナレッジ詳細の「元のナレッジ」「分けたカード」「このカードを分ける」

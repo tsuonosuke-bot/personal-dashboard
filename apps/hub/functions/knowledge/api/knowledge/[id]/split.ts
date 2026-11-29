@@ -101,7 +101,7 @@ export const onRequest = async (context: FunctionContext): Promise<Response> => 
     const found = await requestSupabaseRows(context.env, {
       table: "knowledge",
       params: new URLSearchParams({
-        select: "title,explanation,category,content_version",
+        select: "title,explanation,category,knowledge_content_key",
         id: `eq.${knowledgeId}`,
         archived: "eq.false",
         limit: "1",
@@ -117,19 +117,26 @@ export const onRequest = async (context: FunctionContext): Promise<Response> => 
       category: typeof row.category === "string" ? row.category : "",
     });
     if (!suggested.ok) return jsonResponse({ error: suggested.error }, 502);
-    return jsonResponse({ cards: suggested.cards, content_version: row.content_version });
+    return jsonResponse({
+      cards: suggested.cards,
+      content_key: typeof row.knowledge_content_key === "string" ? row.knowledge_content_key : null,
+    });
   }
 
   if (body.action === "split") {
-    const version = body.expected_version;
-    if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1) {
-      return jsonResponse({ error: "expected_versionを指定してください。" }, 400);
+    const expectedKey = body.expected_key ?? null;
+    // 開いた時点の本文のキー。null なら本文の変更を確かめない（AIの案を作れずに自分で書いた場合）。
+    if (
+      expectedKey !== null &&
+      (typeof expectedKey !== "string" || !/^[0-9a-f]{32}$/.test(expectedKey))
+    ) {
+      return jsonResponse({ error: "expected_keyの形式が正しくありません。" }, 400);
     }
     const cards = readSplitCards(body.cards);
     if (!cards.ok) return jsonResponse({ error: cards.error }, 400);
     const result = await requestSupabaseFunction(context.env, "split_knowledge", {
       p_parent: knowledgeId,
-      p_expected_version: version,
+      p_expected_key: expectedKey,
       p_children: cards.value,
     });
     if (!result.ok) {
