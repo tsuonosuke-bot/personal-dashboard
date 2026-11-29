@@ -223,6 +223,13 @@ Supabase project ref: `plwlxwidpqbunugfxjhp`
 - `search_semantic` はコサイン類似度の近い順。アーカイブ済みのナレッジとその示唆は返さない。行数が少ないのでANN索引は付けず全件を比べる
 - バッチはpg_cronの `semantic-embeddings`（毎時40分、`trigger_embedding_batch()`）から `/api/embedding-batch` を呼ぶ。
   1回最大512件、Voyageへは128件ずつ。Voyageが失敗したらそこで止め、保存済みの分は残す
+- 索引の拡張（#360）: Writing候補（`writing`、id）・Project（`project`、id）・未整理のInbox（`inbox`、`status='pending'` のidだけ）も
+  `semantic_sources()` に入れ、同じバッチでembeddingを付ける。書き終えたWriting・完了/中止のProjectは `archived` 扱い、
+  整理済みになったInboxは索引から消える。これらは検索画面・関連・問いの材料・ノートには出さない（`search_semantic` の既定と
+  `list_question_materials` は従来の3種、画面の `SEMANTIC_SOURCE_TYPES` も3種のまま）。
+  Claude（スキル・会話）は `semantic_neighbors(p_source_type, p_source_id, p_kinds, p_limit, p_min_similarity)` を
+  `execute_sql` で呼ぶ。索引の行どうしを比べるのでembedding APIは呼ばない。種類ごとに近い順、近さ0.45以上・アーカイブと自分自身・
+  同じナレッジに属するものは除く。例: `select * from semantic_neighbors('inbox', '305', array['journal','insight','writing'], 3);`
 - `daily_journal.embedding` / `embedding_input` / `embedded_at` は使わない。journal-dailyスキルが `embedded_at` をNULLへ戻すので列は残す
 - 自動タグ（#93）: `knowledge_auto_tags` に1枚1〜3個。語彙は `knowledge_tag_vocabulary`（46個、種カードのembeddingの平均）で固定し、
   `assign_auto_tags` がembeddingの新しくなったカードだけに付け直す（embeddingバッチの最後に呼ぶ）。英語カード・自分で付けた
