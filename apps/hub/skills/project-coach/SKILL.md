@@ -11,9 +11,14 @@ Projectは「自分で管理するもの」ではなく「Claudeが計画し、�
 ## 接続と正本
 
 - Supabase: knowledge-db / project ref `plwlxwidpqbunugfxjhp`。Supabase MCP の `execute_sql`。
-- 使うテーブルは `projects`（title・outcome・target_on・status）、`project_milestones`（段取り）、`project_actions`（今週の一手。本文は `content`）だけ。
+- 使うテーブルは `projects`（title・outcome・target_on・status、#365 以降は kind・why）、`project_milestones`（段取り）、`project_actions`（今週の一手。本文は `content`）、
+  #365 以降は `project_checkins`（確認の記録）、#366 以降は `project_metrics`（積み上げ型の指標の定義）だけ。列やテーブルがまだ無いDBでは、その部分を飛ばす。
   他のProject系テーブル（reviews・action_todos・habits・goal_requests・schedule_operations・items）には書かない。
-- 確認の記録は、専用テーブルができるまで（#365）、会話の報告と、完了時のNotion Journalsに残す。DBに新しいテーブルは作らない。
+- 確認の記録は、`project_checkins` があればそこへ（承認後に1行）、無ければ会話の報告と完了時のNotion Journalsに残す。DBに新しいテーブルは作らない。
+  ```sql
+  insert into public.project_checkins (project_id, checked_on, summary, proposals, decisions)
+  values (<id>, '<YYYY-MM-DD>', $t$<まとめ>$t$, '<提案の配列(jsonb)>'::jsonb, $t$<決めたこと>$t$);
+  ```
 
 ## 守ること
 
@@ -25,7 +30,14 @@ Projectは「自分で管理するもの」ではなく「Claudeが計画し、�
 ## 型
 
 - **達成型**: 完了条件 → 段取り3〜6個（目安の月）→ 今週の一手1〜3個（期日付き）。段取りを1つ終えるごとに次の分解を提案する。
-- **積み上げ型**（英語の上達など）: 目指す状態 → 既存データの指標 → 今の練習メニュー。段階3（#366）までは、達成型の形で「今月の練習」を段取りとして扱う。
+- **積み上げ型**（英語の上達など）: 目指す状態 → 既存データの指標 → 今の練習メニュー。`projects.kind = 'accumulate'`。
+  指標は自分で記録させない。`project_metrics` に次のどれかを承認後に入れると、画面に週ごとの値が出る（集計は `project_metric_weekly`）:
+  `quiz_accuracy`（カテゴリ別の正答率）・`quiz_answers`（回答数）・`speaking_sessions`（英会話練習の回数）・`knowledge_added`（カテゴリ別の登録数）・`spend`（家計簿の特定カテゴリの支出。カテゴリ必須）。
+  見直しは月1回。週次の確認では指標の変化だけを伝える。
+  ```sql
+  insert into public.project_metrics (project_id, metric, category, label, sort_order)
+  values (<id>, 'quiz_accuracy', '英語', '英語の正答率', 1), (<id>, 'speaking_sessions', null, '英会話練習', 2);
+  ```
 
 ## 立ち上げ
 
@@ -46,6 +58,7 @@ Projectは「自分で管理するもの」ではなく「Claudeが計画し、�
 ## 毎週の確認
 
 1. 前回以降に終えたAction、期日が来たAction、関係しそうなInbox（`idea_inbox` の pending）を集める。
+   関係しそうなものは `semantic_neighbors('project', '<id>', array['inbox','journal','insight','knowledge','writing'], 3)`（#360）で探し、近さを根拠に添える。
 2. 質問は1〜2問だけ（例: 「先週の一手はどうでしたか」）。
 3. 今週の一手を1〜3個提案し、承認後にActionを作る。予定が要るものは承認時にGoogle Calendarへ作る。
 4. 2週間動きがなければ「続ける・保留・やめる」を尋ねる。段取りを1つ終えたら次の段取りの分解案を出す。
