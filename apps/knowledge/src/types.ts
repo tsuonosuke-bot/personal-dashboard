@@ -100,6 +100,8 @@ export interface ReviewTargetEdit {
   target_action: ReviewTargetAction;
   target?: string;
   answer?: string;
+  /** set のときの答え方。short は一言、explain は説明。 */
+  answer_kind?: "short" | "explain";
   instruction: string | null;
 }
 

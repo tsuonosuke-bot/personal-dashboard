@@ -45,7 +45,7 @@ export function ReviewTargetSettingsBlock({ knowledgeId }: { knowledgeId: string
 
   return (
     <div className="content-block review-target-settings">
-      <h3>出題設定</h3>
+      {!editing && <h3>出題設定</h3>}
       {error && (
         <p className="err compact" role="alert">
           {error}

@@ -1,7 +1,7 @@
 /** 問う対象と出題の指示を直すリクエストの検証と、DB行の読み直し。問いを直す画面とナレッジ詳細で共有する。 */
 import { TARGET_LIMITS, type AnswerKind } from "./questionGenerationModel.ts";
 import { callRpc, isRecord } from "./reviewQueue.ts";
-import { type SupabaseEnv } from "./supabaseRest.ts";
+import { requestSupabaseFunction, type SupabaseEnv } from "./supabaseRest.ts";
 
 /** keep は今の対象のまま、set は書いた内容を自分の対象にする、clear は外して次の生成でAIに選び直させる。 */
 export type TargetAction = "keep" | "set" | "clear";
@@ -10,7 +10,10 @@ export interface TargetEdit {
   action: TargetAction;
   target: string | null;
   answer: string | null;
-  instruction: string | null;
+  /** set のときの答えの種類。省略すると答えの長さから決める（前の対象の種類は引き継がない）。 */
+  answerKind: AnswerKind | null;
+  /** undefined は指示を変えない、null は消す。 */
+  instruction: string | null | undefined;
 }
 
 /** 画面へ返す、そのナレッジの今の出題設定。 */
@@ -30,6 +33,16 @@ export const EMPTY_TARGET_VIEW: ReviewTargetView = {
   instruction: null,
 };
 
+/** 出題設定を保存できなかった理由。status はそのまま画面へ返すHTTPステータス。 */
+export class TargetSaveError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 function optionalText(
   value: unknown,
   label: string,
@@ -44,7 +57,7 @@ function optionalText(
   return { ok: true, value: trimmed || null };
 }
 
-/** 本文の target_action・target・answer・instruction を検証する。 */
+/** 本文の target_action・target・answer・answer_kind・instruction を検証する。instruction を省くと指示は変えない。 */
 export function readTargetEdit(
   body: Record<string, unknown>,
 ): { ok: true; value: TargetEdit } | { ok: false; error: string } {
@@ -58,6 +71,10 @@ export function readTargetEdit(
   if (!answer.ok) return answer;
   const instruction = optionalText(body.instruction, "出題への指示", TARGET_LIMITS.instruction);
   if (!instruction.ok) return instruction;
+  const kind = body.answer_kind ?? null;
+  if (kind !== null && kind !== "short" && kind !== "explain") {
+    return { ok: false, error: "answer_kindは short・explain のいずれかで指定してください。" };
+  }
   if (action === "set" && (!target.value || !answer.value)) {
     return { ok: false, error: "問うことと答えの両方を入力してください。" };
   }
@@ -67,7 +84,8 @@ export function readTargetEdit(
       action,
       target: action === "set" ? target.value : null,
       answer: action === "set" ? answer.value : null,
-      instruction: instruction.value,
+      answerKind: action === "set" ? kind : null,
+      instruction: body.instruction === undefined ? undefined : instruction.value,
     },
   };
 }
@@ -103,20 +121,29 @@ export async function readTargetView(
   return toTargetView(rows[0]);
 }
 
-/** 出題設定を保存し、保存後の設定を返す。アーカイブ済みや存在しないナレッジは例外になる。 */
+/**
+ * 出題設定を保存し、保存後の設定を返す。アーカイブ済み・存在しないナレッジは404の TargetSaveError、
+ * それ以外の失敗は502の TargetSaveError にする。
+ */
 export async function saveTargetEdit(
   env: SupabaseEnv,
   knowledgeId: string,
   edit: TargetEdit,
 ): Promise<ReviewTargetView> {
-  const row = await callRpc(env, "set_review_target", {
+  const result = await requestSupabaseFunction(env, "set_review_target", {
     p_knowledge_id: knowledgeId,
     p_target_action: edit.action,
     p_target: edit.target,
     p_answer: edit.answer,
-    p_answer_kind: null,
-    p_instruction: edit.instruction,
+    p_answer_kind: edit.answerKind,
+    p_instruction: edit.instruction ?? null,
+    p_replace_instruction: edit.instruction !== undefined,
   });
+  if (!result.ok) {
+    throw result.response.status === 404
+      ? new TargetSaveError(404, "このナレッジは見つからないか、アーカイブされています。")
+      : new TargetSaveError(502, "出題設定を保存できませんでした。");
+  }
   // 本文の編集で古くなったAIの対象を「そのまま」にした場合は、読み直すと null になる。
-  return edit.action === "keep" ? readTargetView(env, knowledgeId) : toTargetView(row);
+  return edit.action === "keep" ? readTargetView(env, knowledgeId) : toTargetView(result.data);
 }

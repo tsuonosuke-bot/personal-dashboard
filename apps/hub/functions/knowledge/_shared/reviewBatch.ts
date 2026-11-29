@@ -302,15 +302,32 @@ async function readReviewTargets(
   ids: string[],
   notes: string[],
 ): Promise<Map<string, ReviewTargetInfo>> {
+  const read = await tryReadReviewTargets(env, ids);
+  if (read.ok) return read.value;
+  notes.push(`問う対象を読めなかったため、対象を固定せずに生成しました（${read.error}）。`);
+  return new Map();
+}
+
+async function tryReadReviewTargets(
+  env: BatchEnv,
+  ids: string[],
+): Promise<{ ok: true; value: Map<string, ReviewTargetInfo> } | { ok: false; error: string }> {
   try {
     const rows = await callRpc(env, "get_review_targets", { p_knowledge_ids: ids });
     if (!Array.isArray(rows)) throw new Error("問う対象の応答形式が正しくありません。");
-    return groupReviewTargets(rows);
+    return { ok: true, value: groupReviewTargets(rows) };
   } catch (error) {
     console.error("Failed to read review targets", errorMessage(error));
-    notes.push(`問う対象を読めなかったため、対象を固定せずに生成しました（${errorMessage(error)}）。`);
-    return new Map();
+    return { ok: false, error: errorMessage(error) };
   }
+}
+
+/** 送信時と今とで、問う対象と指示が同じか。 */
+function sameTargetInfo(a: ReviewTargetInfo | undefined, b: ReviewTargetInfo | undefined): boolean {
+  const key = (info: ReviewTargetInfo | undefined) => JSON.stringify(info
+    ? [info.pinned?.target ?? null, info.pinned?.answer ?? null, info.pinned?.answerKind ?? null, info.instruction]
+    : [null, null, null, null]);
+  return key(a) === key(b);
 }
 
 /**
@@ -442,7 +459,11 @@ export async function regenerateKnowledgeQuestion(env: BatchEnv, knowledgeId: st
   if (!Array.isArray(picked)) throw new Error("作り直す対象の応答形式が正しくありません。");
   const candidates = picked.filter(isGenerationCandidate);
   if (candidates.length === 0) {
-    return { status: "skipped", note: "このカードには進行中の問題があるため、作り直しませんでした。" };
+    return { status: "skipped", note: "このカードの問題は別の生成で作られているところです。" };
+  }
+  const status = firstRow(await callRpc(env, "get_review_queue_status", {}));
+  if (status?.queue_full === true) {
+    return { status: "skipped", note: "出題待ちの問題が上限に達しているため、今は作り直しませんでした。" };
   }
   const notes = await callRpc(env, "get_recent_quiz_notes", { p_knowledge_ids: [knowledgeId], p_per_item: NOTES_PER_ITEM });
   if (!Array.isArray(notes)) throw new Error("過去の復習記録の応答形式が正しくありません。");
@@ -560,7 +581,15 @@ async function collectGenerationBatch(
     return true;
   }
   // 送信から回収までにカードが編集・アーカイブされていれば、enqueue_review_questions が版の照合で入れない。
-  await storeGeneratedQuestions(env, candidates, inputs, generated, tally);
+  // 送信後に問う対象や指示を直したカードは、古い設定で作った問題を入れず、次の生成で作り直す。
+  let accepted = candidates;
+  const current = await tryReadReviewTargets(env, candidates.map((item) => item.id));
+  if (current.ok) {
+    accepted = candidates.filter((item) => sameTargetInfo(inputs.targetsById.get(item.id), current.value.get(item.id)));
+    const changed = candidates.length - accepted.length;
+    if (changed > 0) tally.notes.push(`${changed}件は送信後に出題設定が変わったため、取り込まずに作り直します。`);
+  }
+  if (accepted.length > 0) await storeGeneratedQuestions(env, accepted, inputs, generated, tally);
   await finishAiBatch(env, batch.id, "collected", null);
   return true;
 }
@@ -671,6 +700,8 @@ interface TargetProposal {
   answer: string | null;
   answer_kind: string | null;
   compound: boolean | null;
+  /** その対象を問うた問題文。キューに実際に入った問題と一致するときだけ対象を固定する。 */
+  question: string;
 }
 
 /**
@@ -721,6 +752,7 @@ function collectQuestions(
         answer: pinned ? null : proposed.answer,
         answer_kind: pinned ? null : proposed.answerKind,
         compound: proposed.compound,
+        question: question.question,
       });
     }
   }

@@ -80,9 +80,12 @@ as $$
 $$;
 
 -- Store targets the AI proposed. A target is only written for the content_version
--- it was made from, and never over the owner's target or a current AI target (so a
--- late batch result cannot replace one already in use). compound is the AI's
--- judgement for that version and is written whenever the version matches.
+-- it was made from, only when the question that asked it is the one actually in the
+-- queue for the card (enqueue skips a card that already has a question, so a
+-- concurrent generation must not pin a target its question did not ask), and never
+-- over the owner's target or a current AI target (so a late batch result cannot
+-- replace one already in use). compound is the AI's judgement for that version and
+-- is written whenever the version matches.
 create or replace function public.save_review_targets(p_items jsonb)
 returns integer
 language plpgsql
@@ -104,7 +107,8 @@ begin
       target text,
       answer text,
       answer_kind text,
-      compound boolean
+      compound boolean,
+      question text
     )
   loop
     continue when not exists (
@@ -117,7 +121,14 @@ begin
 
     if nullif(btrim(coalesce(item.target, '')), '') is not null
       and nullif(btrim(coalesce(item.answer, '')), '') is not null
-      and item.answer_kind in ('short', 'explain') then
+      and item.answer_kind in ('short', 'explain')
+      and exists (
+        select 1 from public.review_queue q
+        where q.knowledge_id = item.knowledge_id
+          and q.content_version = item.content_version
+          and q.status in ('ready', 'answered', 'grading', 'graded')
+          and q.question = btrim(coalesce(item.question, ''))
+      ) then
       update public.review_targets r
       set target = btrim(item.target),
           answer = btrim(item.answer),
@@ -148,15 +159,19 @@ $$;
 --   'keep'  leaves it as it is (an AI target stays an AI target),
 --   'set'   stores p_target/p_answer as the owner's own (kept across later edits),
 --   'clear' removes it so the next generation proposes a new one (following the instruction).
--- The instruction is always replaced by p_instruction (null or blank removes it).
--- Returns the stored row.
+-- A target the owner writes takes p_answer_kind, or a kind guessed from the answer's
+-- length; it never inherits the kind of the target it replaces.
+-- p_replace_instruction says whether the instruction is replaced by p_instruction
+-- (null or blank removes it) or left as it is. Returns the stored row.
+-- PT404 makes PostgREST answer 404 for an archived or missing card.
 create or replace function public.set_review_target(
   p_knowledge_id uuid,
   p_target_action text,
   p_target text,
   p_answer text,
   p_answer_kind text,
-  p_instruction text
+  p_instruction text,
+  p_replace_instruction boolean
 )
 returns public.review_targets
 language plpgsql
@@ -184,18 +199,16 @@ begin
   from public.knowledge k
   where k.id = p_knowledge_id and k.archived = false;
   if not found then
-    raise exception 'knowledge not found' using errcode = 'P0002';
+    raise exception 'knowledge not found' using errcode = 'PT404';
+  end if;
+  if p_replace_instruction is null then
+    raise exception 'p_replace_instruction is required' using errcode = '22023';
   end if;
 
   insert into public.review_targets as r (knowledge_id) values (p_knowledge_id)
   on conflict (knowledge_id) do nothing;
 
-  select r.answer_kind into v_kind from public.review_targets r where r.knowledge_id = p_knowledge_id;
-  v_kind := coalesce(
-    p_answer_kind,
-    v_kind,
-    case when char_length(coalesce(v_answer, '')) > 40 then 'explain' else 'short' end
-  );
+  v_kind := coalesce(p_answer_kind, case when char_length(coalesce(v_answer, '')) > 40 then 'explain' else 'short' end);
 
   update public.review_targets r
   set target = case p_target_action when 'set' then v_target when 'clear' then null else r.target end,
@@ -203,9 +216,9 @@ begin
       answer_kind = case p_target_action when 'set' then v_kind when 'clear' then null else r.answer_kind end,
       target_source = case p_target_action when 'set' then 'user' when 'clear' then null else r.target_source end,
       target_version = case p_target_action when 'set' then v_version when 'clear' then null else r.target_version end,
-      instruction = v_instruction,
+      instruction = case when p_replace_instruction then v_instruction else r.instruction end,
       instruction_updated_at = case
-        when r.instruction is distinct from v_instruction then now()
+        when p_replace_instruction and r.instruction is distinct from v_instruction then now()
         else r.instruction_updated_at
       end,
       updated_at = now()
@@ -284,12 +297,12 @@ $$;
 
 revoke all on function public.get_review_targets(uuid[]) from public, anon, authenticated;
 revoke all on function public.save_review_targets(jsonb) from public, anon, authenticated;
-revoke all on function public.set_review_target(uuid, text, text, text, text, text) from public, anon, authenticated;
+revoke all on function public.set_review_target(uuid, text, text, text, text, text, boolean) from public, anon, authenticated;
 revoke all on function public.withdraw_review_answer(bigint) from public, anon, authenticated;
 revoke all on function public.pick_review_generation_item(uuid) from public, anon, authenticated;
 grant execute on function public.get_review_targets(uuid[]) to service_role;
 grant execute on function public.save_review_targets(jsonb) to service_role;
-grant execute on function public.set_review_target(uuid, text, text, text, text, text) to service_role;
+grant execute on function public.set_review_target(uuid, text, text, text, text, text, boolean) to service_role;
 grant execute on function public.withdraw_review_answer(bigint) to service_role;
 grant execute on function public.pick_review_generation_item(uuid) to service_role;
 

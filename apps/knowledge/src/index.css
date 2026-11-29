@@ -627,14 +627,14 @@ button:disabled { opacity: 0.4; cursor: default; }
 .review-feedback-actions { margin-top: 14px; }
 .review-report { color: var(--text-secondary); font-size: 12px; }
 /* 問いを直す欄。答え合わせ・出題中のカードの中に開く。 */
-.question-fix { display: grid; gap: 14px; margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--border); }
+.question-fix { display: grid; gap: 14px; margin-top: 8px; }
 .question-fix h3 { margin: 0; font-size: 14px; }
 .question-fix-target { display: grid; gap: 8px; }
 .question-fix-label { color: var(--text-secondary); font-size: 12px; font-weight: 500; }
 .question-fix-current { display: grid; gap: 4px; margin: 0; line-height: 1.6; }
 .question-fix-current span { color: var(--text-secondary); font-size: 13px; }
 .question-fix-actions { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; }
-.question-fix-actions label, .question-fix-withdraw { display: inline-flex; align-items: center; gap: 6px; }
+.question-fix-actions label, .question-fix-withdraw { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
 .question-fix-fields { display: grid; gap: 10px; }
 .question-fix-withdraw { font-size: 13px; }
 .review-target-settings { display: grid; gap: 10px; }

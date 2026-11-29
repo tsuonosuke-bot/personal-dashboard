@@ -918,9 +918,12 @@ test("AIが提案した問う対象は、採用した問題の分だけ保存す
   }, async () => {
     await generateRoute({ request: manualRequest("/knowledge/api/review-batch/generate"), env });
     assert.deepEqual(record.targets, [
-      { knowledge_id: K1, content_version: 3, target: "自分の強み以外を捨てる経営方針の名前", answer: "選択と集中", answer_kind: "short", compound: false },
+      // 対象を問うた問題文も渡し、DBはその問題が実際にキューに入ったときだけ対象を固定する
+      { knowledge_id: K1, content_version: 3, target: "自分の強み以外を捨てる経営方針の名前", answer: "選択と集中", answer_kind: "short",
+        compound: false, question: CHOICE_QUESTION.question },
       // 固定済みの対象はAIの提案で置き換えない
-      { knowledge_id: K2, content_version: 3, target: null, answer: null, answer_kind: null, compound: true },
+      { knowledge_id: K2, content_version: 3, target: null, answer: null, answer_kind: null, compound: true,
+        question: FIXED_QUESTION.question },
     ]);
   });
 });
@@ -1474,6 +1477,9 @@ function fixRpc(record: { calls: string[]; saved: Record<string, unknown>[] }, o
   withdrawResult?: string;
   saveFails?: boolean;
   regenerate?: boolean;
+  queueFull?: boolean;
+  /** discard_review_question の応答。null は、その間に状態が変わって取り下げられなかった。 */
+  discardResult?: string | null;
 } = {}) {
   return (name: string, body: Record<string, unknown>) => {
     record.calls.push(name);
@@ -1484,7 +1490,8 @@ function fixRpc(record: { calls: string[]; saved: Record<string, unknown>[] }, o
         answer_kind: body.p_target ? "short" : null, target_source: body.p_target ? "user" : null, instruction: body.p_instruction };
     }
     if (name === "get_review_targets") return [];
-    if (name === "discard_review_question") return "discarded";
+    if (name === "get_review_queue_status") return status(options.queueFull ? { queue_full: true } : {});
+    if (name === "discard_review_question") return options.discardResult === undefined ? "discarded" : options.discardResult;
     if (name === "withdraw_review_answer") return options.withdrawResult ?? "withdrawn";
     if (name === "pick_review_generation_item") return options.regenerate === false ? [] : [candidate(K1, "選択と集中")];
     if (name === "get_recent_quiz_notes") return [];
@@ -1510,7 +1517,8 @@ test("出題中の問いを直すと、設定を先に保存してから取り�
   await withServices({ rpc: fixRpc(record), rest: fixRest("ready"), ai: FIX_AI }, async () => {
     const response = await fixRoute({
       request: browserRequest("/knowledge/api/review-queue/fix", {
-        id: 5, target_action: "set", target: "強みに資源を集める方針の名前", answer: "選択と集中", instruction: " 具体例から聞いて ",
+        id: 5, target_action: "set", target: "強みに資源を集める方針の名前", answer: "選択と集中", answer_kind: "short",
+        instruction: " 具体例から聞いて ",
       }),
       env,
     });
@@ -1521,7 +1529,7 @@ test("出題中の問いを直すと、設定を先に保存してから取り�
     assert.ok(record.calls.indexOf("set_review_target") < record.calls.indexOf("discard_review_question"));
     assert.deepEqual(record.saved[0], {
       p_knowledge_id: K1, p_target_action: "set", p_target: "強みに資源を集める方針の名前", p_answer: "選択と集中",
-      p_answer_kind: null, p_instruction: "具体例から聞いて",
+      p_answer_kind: "short", p_instruction: "具体例から聞いて", p_replace_instruction: true,
     });
     assert.ok(record.calls.includes("enqueue_review_questions"));
   });
@@ -1621,5 +1629,69 @@ test("ナレッジ詳細の出題設定は、GETで読み、PUTは同一オリ�
     assert.equal(forged.status, 403);
     const badId = await reviewTargetRoute({ request: new Request("https://dashboard.example/x"), env, params: { id: "nope" } });
     assert.equal(badId.status, 400);
+  });
+});
+
+test("指示を省いたリクエストは、残してある指示を変えない", async () => {
+  const record = { calls: [] as string[], saved: [] as Record<string, unknown>[] };
+  await withServices({ rpc: fixRpc(record), rest: fixRest("graded") }, async () => {
+    await fixRoute({ request: browserRequest("/knowledge/api/review-queue/fix", { id: 5, target_action: "clear" }), env });
+    assert.equal(record.saved[0].p_replace_instruction, false);
+    assert.equal(record.saved[0].p_instruction, null);
+    await fixRoute({ request: browserRequest("/knowledge/api/review-queue/fix", { id: 5, target_action: "keep", instruction: null }), env });
+    assert.equal(record.saved[1].p_replace_instruction, true);
+  });
+});
+
+test("出題中の問題が先に古くなって破棄されていたら、取り下げ済みとして作り直す。キューが上限なら作り直さない", async () => {
+  const stale = { calls: [] as string[], saved: [] as Record<string, unknown>[] };
+  let reads = 0;
+  await withServices({
+    rpc: fixRpc(stale, { discardResult: null, queueFull: true }),
+    rest: (url) => {
+      reads += 1;
+      return reads === 1 ? [{ id: 5, knowledge_id: K1, status: "ready" }] : [{ status: "discarded" }];
+    },
+  }, async (calls) => {
+    const body = await (await fixRoute({
+      request: browserRequest("/knowledge/api/review-queue/fix", { id: 5, target_action: "keep" }),
+      env,
+    })).json() as Record<string, unknown>;
+    assert.equal(body.removal, "discarded");
+    assert.equal(body.question, null);
+    assert.match(String(body.note), /上限/);
+    assert.equal(calls.ai.length, 0);
+  });
+});
+
+test("結果待ちのバッチは、送信後に出題設定が変わったカードの問題を取り込まない", async () => {
+  const record = generationRecord();
+  const payload = {
+    candidates: [candidate(K1, "選択と集中"), candidate(K2, "サイロ化")],
+    notes: [],
+    targets: [[K1, { pinned: { target: "古い対象", answer: "古い答え", answerKind: "short", source: "ai" }, instruction: null }]],
+  };
+  const base = generationRpc([], record, { targets: [
+    { knowledge_id: K1, target: "直した対象", answer: "直した答え", answer_kind: "short", target_source: "user", instruction: null },
+  ] });
+  await withServices({
+    rpc: (name, body) => {
+      if (name === "finish_review_ai_batch") return true;
+      if (name === "pick_review_generation_candidates_ahead") return [];
+      return base(name, body);
+    },
+    pending: (kind) => (kind === "generate"
+      ? [{ id: 1, provider_batch_id: BATCH_ID, knowledge_ids: [K1, K2], item_ids: [], payload, created_at: new Date().toISOString() }]
+      : []),
+    batch: (url) => (url.pathname.endsWith("/results")
+      ? batchResultLines([{ customId: "generate", value: { questions: [
+        { ...CHOICE_QUESTION, compound: false },
+        { ...FIXED_QUESTION, compound: false },
+      ] } }])
+      : { id: BATCH_ID, processing_status: "ended", results_url: RESULTS_URL }),
+  }, async () => {
+    await generateRoute({ request: manualRequest("/knowledge/api/review-batch/generate"), env });
+    assert.deepEqual(record.enqueued.map((item) => item.knowledge_id), [K2]);
+    assert.match(String(record.finished.p_note), /送信後に出題設定が変わった/);
   });
 });

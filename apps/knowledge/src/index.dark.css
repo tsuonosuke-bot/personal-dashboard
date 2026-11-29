@@ -1011,9 +1011,6 @@
 :root[data-theme="dark"] .review-report {
   color: var(--text-secondary);
 }
-:root[data-theme="dark"] .question-fix {
-  border-top: 1px solid var(--border);
-}
 :root[data-theme="dark"] .question-fix-label {
   color: var(--text-secondary);
 }

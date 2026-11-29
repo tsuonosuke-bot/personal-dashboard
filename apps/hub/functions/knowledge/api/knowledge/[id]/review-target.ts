@@ -7,6 +7,7 @@ import {
   readTargetEdit,
   readTargetView,
   saveTargetEdit,
+  TargetSaveError,
 } from "../../../_shared/reviewTargetValidation.ts";
 import { jsonResponse, methodNotAllowed, type SupabaseEnv } from "../../../_shared/supabaseRest.ts";
 
@@ -58,6 +59,8 @@ export const onRequest = async (context: FunctionContext): Promise<Response> => 
       "Failed to save review target",
       error instanceof Error ? error.message : "unknown error",
     );
-    return jsonResponse({ error: "出題設定を保存できませんでした。" }, 502);
+    return error instanceof TargetSaveError
+      ? jsonResponse({ error: error.message }, error.status)
+      : jsonResponse({ error: "出題設定を保存できませんでした。" }, 502);
   }
 };

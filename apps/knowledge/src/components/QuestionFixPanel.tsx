@@ -11,8 +11,6 @@ const QUICK_REASONS: { label: string; phrase: string; retarget?: boolean }[] = [
   { label: "答えが1つに決まらない", phrase: "答えが1つに決まるよう手がかりを足してほしい。" },
   { label: "答えが見えている", phrase: "問題文に答えが出ないようにしてほしい。" },
   { label: "本文にないことを聞いている", phrase: "本文に書かれていることだけを聞いてほしい。" },
-  { label: "難しすぎる", phrase: "もう少し易しく聞いてほしい。" },
-  { label: "易しすぎる", phrase: "もう少し考えさせる聞き方にしてほしい。" },
 ];
 
 const MAX_TARGET_CHARS = 300;
@@ -38,6 +36,7 @@ export function QuestionFixPanel({ knowledgeId, phase, busy, onCancel, onSubmit 
   const [action, setAction] = useState<ReviewTargetAction>("keep");
   const [target, setTarget] = useState("");
   const [answer, setAnswer] = useState("");
+  const [answerKind, setAnswerKind] = useState<"short" | "explain">("short");
   const [instruction, setInstruction] = useState("");
   const [withdraw, setWithdraw] = useState(true);
   const [showTarget, setShowTarget] = useState(phase !== "question");
@@ -50,6 +49,7 @@ export function QuestionFixPanel({ knowledgeId, phase, busy, onCancel, onSubmit 
         setSettings(loaded);
         setTarget(loaded.target ?? "");
         setAnswer(loaded.answer ?? "");
+        setAnswerKind(loaded.answer_kind ?? "short");
         setInstruction(loaded.instruction ?? "");
       })
       .catch((caught: unknown) => {
@@ -79,7 +79,9 @@ export function QuestionFixPanel({ knowledgeId, phase, busy, onCancel, onSubmit 
     onSubmit(
       {
         target_action: action,
-        ...(action === "set" ? { target: target.trim(), answer: answer.trim() } : {}),
+        ...(action === "set"
+          ? { target: target.trim(), answer: answer.trim(), answer_kind: answerKind }
+          : {}),
         instruction: instruction.trim() || null,
       },
       phase === "answered" && withdraw,
@@ -133,43 +135,40 @@ export function QuestionFixPanel({ knowledgeId, phase, busy, onCancel, onSubmit 
               </p>
             )}
             {!hasTarget && action !== "set" && <p className="muted">まだ決まっていません</p>}
-            <div className="question-fix-actions" role="radiogroup" aria-label="問うことの扱い">
-              <label>
-                <input
-                  type="radio"
-                  name={`${headingId}-action`}
-                  checked={action === "keep"}
+            {/* 対象がまだなければ「自分で書く」だけ。あれば、そのまま・選び直し・自分で書くから選ぶ。 */}
+            {hasTarget ? (
+              <div className="question-fix-actions" role="radiogroup" aria-label="問うことの扱い">
+                {(
+                  [
+                    ["keep", "このまま"],
+                    ["clear", "AIに選び直してもらう"],
+                    ["set", "自分で書く"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <label key={value}>
+                    <input
+                      type="radio"
+                      name={`${headingId}-action`}
+                      checked={action === value}
+                      disabled={busy}
+                      onChange={() => setAction(value)}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <div>
+                <button
+                  type="button"
+                  className="text-button"
                   disabled={busy}
-                  onChange={() => setAction("keep")}
-                />
-                {hasTarget ? "このまま" : "おまかせ"}
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name={`${headingId}-action`}
-                  checked={action === "set"}
-                  disabled={busy}
-                  onChange={() => {
-                    setAction("set");
-                    setShowTarget(true);
-                  }}
-                />
-                自分で書く
-              </label>
-              {hasTarget && (
-                <label>
-                  <input
-                    type="radio"
-                    name={`${headingId}-action`}
-                    checked={action === "clear"}
-                    disabled={busy}
-                    onChange={() => setAction("clear")}
-                  />
-                  選び直してもらう
-                </label>
-              )}
-            </div>
+                  onClick={() => setAction(action === "set" ? "keep" : "set")}
+                >
+                  {action === "set" ? "書くのをやめる" : "自分で書く"}
+                </button>
+              </div>
+            )}
             {action === "set" && (
               <div className="question-fix-fields">
                 <label className="field">
@@ -192,6 +191,26 @@ export function QuestionFixPanel({ knowledgeId, phase, busy, onCancel, onSubmit 
                     onChange={(event) => setAnswer(event.target.value)}
                   />
                 </label>
+                {/* 答えの種類で、定着後の形式（一問一答か記述説明か）が決まる。 */}
+                <div className="question-fix-actions" role="radiogroup" aria-label="答え方">
+                  {(
+                    [
+                      ["short", "一言で答える"],
+                      ["explain", "説明で答える"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <label key={value}>
+                      <input
+                        type="radio"
+                        name={`${headingId}-kind`}
+                        checked={answerKind === value}
+                        disabled={busy}
+                        onChange={() => setAnswerKind(value)}
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
               </div>
             )}
           </>
@@ -205,7 +224,7 @@ export function QuestionFixPanel({ knowledgeId, phase, busy, onCancel, onSubmit 
           value={instruction}
           maxLength={MAX_INSTRUCTION_CHARS}
           disabled={busy}
-          placeholder="どう問ってほしいか（例: 具体的な場面から聞いてほしい）"
+          placeholder="どう聞いてほしいか（例: 具体的な場面から聞いてほしい）"
           onChange={(event) => setInstruction(event.target.value)}
         />
       </label>
@@ -221,9 +240,6 @@ export function QuestionFixPanel({ knowledgeId, phase, busy, onCancel, onSubmit 
           この回答は記録しない
         </label>
       )}
-      {phase === "graded" && (
-        <p className="muted">この回の結果は記録済みです。次の出題から反映します。</p>
-      )}
 
       <div className="quiz-question-actions">
         <span className="action-spacer" />
@@ -234,7 +250,7 @@ export function QuestionFixPanel({ knowledgeId, phase, busy, onCancel, onSubmit 
           type="button"
           className="primary-button"
           onClick={submit}
-          disabled={busy || setInvalid || (settings === null && !loadError)}
+          disabled={busy || setInvalid || settings === null}
         >
           {busy ? "保存中…" : submitLabel}
         </button>

@@ -146,9 +146,11 @@ export function ReviewView({
   };
 
   const [fixNotice, setFixNotice] = useState<string | null>(null);
-  const fixQuestion = async (edit: ReviewTargetEdit) => {
+  /** 出題中の問いを直す。取り下げられなかったら（その間に回答された等）、今の問題に留まる。 */
+  const fixQuestion = async (edit: ReviewTargetEdit): Promise<boolean> => {
     const result = await session.fixCurrent(edit);
     if (result) setFixNotice(fixMessage(result));
+    return result !== null;
   };
 
   const answered = session.outcomes.filter((outcome) => outcome.status === "graded" || outcome.status === "answered");
@@ -340,7 +342,7 @@ function ReviewQuestionCard({
   onAnswer: (text: string) => void;
   onSubmit: () => void;
   onSkip: () => void;
-  onFix: (edit: ReviewTargetEdit) => Promise<void>;
+  onFix: (edit: ReviewTargetEdit) => Promise<boolean>;
 }) {
   const [fixing, setFixing] = useState(false);
   // Ctrl+Enter（Macは⌘+Enter）でも回答する。記述欄でも四択の選択肢でも効くようにカード全体で受ける。
@@ -364,7 +366,9 @@ function ReviewQuestionCard({
           phase="question"
           busy={busy}
           onCancel={() => setFixing(false)}
-          onSubmit={(edit) => void onFix(edit)}
+          onSubmit={(edit) => {
+            void onFix(edit).then((done) => { if (done) setFixing(false); });
+          }}
         />
       ) : question.choices ? (
         <div className="quiz-choices" role="radiogroup" aria-label="選択肢">

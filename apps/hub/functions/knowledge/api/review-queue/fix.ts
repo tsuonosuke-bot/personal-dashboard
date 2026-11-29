@@ -7,7 +7,11 @@ import {
   readReviewJson,
   validateReviewQueueRequest,
 } from "../../_shared/reviewQueue.ts";
-import { readTargetEdit, saveTargetEdit } from "../../_shared/reviewTargetValidation.ts";
+import {
+  readTargetEdit,
+  saveTargetEdit,
+  TargetSaveError,
+} from "../../_shared/reviewTargetValidation.ts";
 import {
   jsonResponse,
   methodNotAllowed,
@@ -67,7 +71,9 @@ export const onRequest = async (context: FunctionContext): Promise<Response> => 
       "Failed to save review target",
       error instanceof Error ? error.message : "unknown error",
     );
-    return jsonResponse({ error: "出題設定を保存できませんでした。" }, 502);
+    return error instanceof TargetSaveError
+      ? jsonResponse({ error: error.message }, error.status)
+      : jsonResponse({ error: "出題設定を保存できませんでした。" }, 502);
   }
 
   let removal: Removal;
@@ -121,8 +127,10 @@ async function removeQuestion(
   if (status === "ready") {
     if ((await callRpc(env, "discard_review_question", { p_item_id: id })) === "discarded")
       return "discarded";
-    // 出題中に回答された。回答の扱いは下で決める。
-    return removeQuestion(env, id, "answered", withdraw);
+    // 読んだ後に状態が変わった。回答された、または古くなって破棄されたので、今の状態で決め直す。
+    const current = await readStatus(env, id);
+    if (current === "discarded") return "discarded";
+    return current === "ready" ? "kept" : removeQuestion(env, id, current ?? "", withdraw);
   }
   if (status === "answered") {
     if (!withdraw) return "kept";
@@ -133,4 +141,14 @@ async function removeQuestion(
   if (status === "grading" || status === "graded") return "already_graded";
   // 採点エラー・取り下げ済みは、設定の保存だけを行う。
   return "kept";
+}
+
+async function readStatus(env: SupabaseEnv, id: number): Promise<string | null> {
+  const found = await requestSupabaseRows(env, {
+    table: "review_queue",
+    params: new URLSearchParams({ select: "status", id: `eq.${id}`, limit: "1" }),
+  });
+  if (!found.ok) throw new Error("問題の状態を確認できませんでした。");
+  const row = found.rows[0];
+  return isRecord(row) && typeof row.status === "string" ? row.status : null;
 }
