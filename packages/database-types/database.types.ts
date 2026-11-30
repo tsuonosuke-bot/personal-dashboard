@@ -816,6 +816,42 @@ export type Database = {
           },
         ]
       }
+      knowledge_splits: {
+        Row: {
+          child_id: string
+          created_at: string
+          parent_id: string
+          position: number
+        }
+        Insert: {
+          child_id: string
+          created_at?: string
+          parent_id: string
+          position: number
+        }
+        Update: {
+          child_id?: string
+          created_at?: string
+          parent_id?: string
+          position?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "knowledge_splits_child_id_fkey"
+            columns: ["child_id"]
+            isOneToOne: true
+            referencedRelation: "knowledge"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "knowledge_splits_parent_id_fkey"
+            columns: ["parent_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       knowledge_tag_vocabulary: {
         Row: {
           centroid: string
@@ -3416,6 +3452,17 @@ export type Database = {
       }
       get_inbox_triage_summary: { Args: { p_inbox_id: number }; Returns: Json }
       get_knowledge_hub_summary: { Args: { p_today?: string }; Returns: Json }
+      get_knowledge_split: {
+        Args: { p_knowledge_id: string }
+        Returns: {
+          archived: boolean
+          id: string
+          mastery: string
+          position: number
+          relation: string
+          title: string
+        }[]
+      }
       get_learning_log_page: {
         Args: {
           p_category?: string
@@ -3601,6 +3648,17 @@ export type Database = {
         }
         Returns: number
       }
+      list_compound_check_items: {
+        Args: { p_limit: number }
+        Returns: {
+          category: string
+          content_version: number
+          explanation: string
+          id: string
+          remaining: number
+          title: string
+        }[]
+      }
       list_note_topics: {
         Args: {
           p_model: string
@@ -3664,6 +3722,18 @@ export type Database = {
           last_question: string
           last_reason: string
           retry_after: string
+          title: string
+        }[]
+      }
+      list_split_candidates: {
+        Args: never
+        Returns: {
+          category: string
+          content_key: string
+          explanation: string
+          id: string
+          mastery: string
+          times_asked: number
           title: string
         }[]
       }
@@ -4291,6 +4361,10 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      set_split_decision: {
+        Args: { p_decision: string; p_knowledge_id: string }
+        Returns: string
+      }
       sf6_delete_sequence: { Args: { p_id: number }; Returns: number }
       sf6_resolve_situation: {
         Args: { p_character: string; p_ref: Json }
@@ -4314,6 +4388,10 @@ export type Database = {
           p_verdict?: string
         }
         Returns: Json
+      }
+      split_knowledge: {
+        Args: { p_children: Json; p_expected_key: string; p_parent: string }
+        Returns: string[]
       }
       submit_review_answer: {
         Args: { p_answer: string; p_item_id: number }

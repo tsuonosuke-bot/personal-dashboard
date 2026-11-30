@@ -270,7 +270,7 @@ grant execute on function public.list_compound_check_items(integer) to service_r
 grant execute on function public.get_knowledge_split(uuid) to service_role;
 
 insert into public.dashboard_schema_versions (app_id, migration, updated_at)
-values ('knowledge-dashboard', '20261129081500_knowledge_split', now())
+values ('knowledge-dashboard', '20261130004200_knowledge_split', now())
 on conflict (app_id) do update
 set migration = excluded.migration,
     updated_at = excluded.updated_at;

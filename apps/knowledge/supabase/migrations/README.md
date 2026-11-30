@@ -231,7 +231,7 @@ matching Cloudflare Pages build.
   without pinned targets and notes it in the run record, but "問いを直す" and
   the detail's 出題設定 fail.
 
-- `20261129081500_knowledge_split.sql` (needs `20261129140800_review_targets.sql`)
+- `20261130004200_knowledge_split.sql` (needs `20261129140800_review_targets.sql`)
   adds `knowledge_splits` and `split_knowledge`, `set_split_decision`,
   `list_split_candidates`, `list_compound_check_items` and
   `get_knowledge_split`. Splitting archives the original card and creates one
