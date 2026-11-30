@@ -6,12 +6,6 @@ export function parseHidden(value) {
   return String(value || "").split(" ").filter(Boolean);
 }
 
-/** 非表示の欄をAPIへ伝えて、その欄だけが使う取得元を読まずに済ませる。 */
-/** @type {typeof import("./home-sections.d.ts").hubUrl} */
-export function hubUrl(hidden) {
-  return hidden.length ? `/api/hub?hidden=${hidden.map(encodeURIComponent).join(",")}` : "/api/hub";
-}
-
 /** 非表示から表示に変わった欄。読み込んでいないデータがあるので取り直す。 */
 /** @type {typeof import("./home-sections.d.ts").revealedSections} */
 export function revealedSections(previous, next) {

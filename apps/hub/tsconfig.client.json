@@ -17,6 +17,7 @@
     "public/compass/inbox-source.js",
     "public/compass/want-category.js",
     "public/compass-routing.js",
+    "public/home-parts.js",
     "public/journal-trend.js",
     "public/learning-stages.js",
     "public/sf6-keyboard.js",

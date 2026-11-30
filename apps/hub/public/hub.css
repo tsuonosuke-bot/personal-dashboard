@@ -431,6 +431,13 @@ a.today-row-title:hover { text-decoration: underline; }
 .journal-sources a:hover { border-color: var(--green); background: var(--green-soft); }
 .journal-no-source { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
 
+/* #334: まとまりごとの読み込み中・読み込めなかった欄。欄の高さを大きく変えない。 */
+.panel-state { min-height: 56px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 10px; padding: 8px 0; color: var(--muted); text-align: center; }
+.panel-state p { margin: 0; font-size: 12px; }
+.panel-state .spinner { width: 16px; height: 16px; }
+.panel-state.error p { color: var(--ink); }
+.panel-state button { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); color: var(--ink); cursor: pointer; font-size: 12px; font-weight: 600; }
+.panel-state button:hover, .panel-state button:focus-visible { border-color: var(--green); color: var(--green); outline: none; }
 .empty { min-height: 96px; display: grid; place-items: center; align-content: center; color: var(--muted); text-align: center; }
 .empty span { color: var(--orange); font-size: 19px; }
 .empty p { margin: 5px 0 0; font-size: 12px; }

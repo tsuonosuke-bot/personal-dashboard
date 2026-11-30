@@ -930,6 +930,24 @@ html[data-theme="dark"] {
 :root[data-theme="dark"] .journal-no-source {
   color: var(--muted);
 }
+:root[data-theme="dark"] .panel-state {
+  color: var(--muted);
+}
+:root[data-theme="dark"] .panel-state.error p {
+  color: var(--ink);
+}
+:root[data-theme="dark"] .panel-state button {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--ink);
+}
+:root[data-theme="dark"] .panel-state button:hover,
+:root[data-theme="dark"] .panel-state button:focus-visible {
+  border-color: var(--green);
+  color: var(--green);
+  outline: none;
+}
 :root[data-theme="dark"] .empty {
   color: var(--muted);
 }

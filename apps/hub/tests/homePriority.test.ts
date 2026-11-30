@@ -4,7 +4,8 @@ import test from "node:test";
 import { HOME_SECTIONS } from "../functions/_shared/homeSettings.ts";
 import { HUB_SOURCE_SECTIONS, loadHub, skippedHubSources } from "../functions/_shared/hub.ts";
 import { onRequest as hubRequest } from "../functions/api/hub.ts";
-import { hubUrl, parseHidden, revealedSections, sameSections } from "../public/home-sections.js";
+import { parseHidden, revealedSections, sameSections } from "../public/home-sections.js";
+import { partUrl } from "../public/home-parts.js";
 import { HOME_SKIP_RESULT, inboxMetaLabel, restoreRequest, skipRequest, withAdded, withRemoved } from "../public/home-inbox.js";
 import type { HomeInboxState } from "../public/home-inbox.d.ts";
 import { hubReadFixture } from "./readModelFixtures.ts";
@@ -126,8 +127,9 @@ test("#335: saved sections apply before first paint and nothing shows until sett
 });
 
 test("#335: client helpers build the request and detect newly shown sections", () => {
-  assert.equal(hubUrl([]), "/api/hub");
-  assert.equal(hubUrl(["journal", "expenses"]), "/api/hub?hidden=journal,expenses");
+  // #334: ホームはまとまりごとに読み、非表示の欄も伝える。
+  assert.equal(partUrl("local", []), "/api/hub?part=local");
+  assert.equal(partUrl("journal", ["journal", "expenses"]), "/api/hub?part=journal&hidden=journal,expenses");
   assert.deepEqual(parseHidden("journal learning"), ["journal", "learning"]);
   assert.deepEqual(parseHidden(undefined), []);
   assert.deepEqual(revealedSections(["journal", "learning"], ["learning"]), ["journal"]);
