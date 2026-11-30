@@ -119,6 +119,32 @@ export interface QuestionFixResult {
   note: string | null;
 }
 
+/** AIが「独立した事実を複数含む」と判定し、分けるかどうかをまだ決めていないカード。 */
+export interface SplitCandidate {
+  id: string;
+  title: string;
+  explanation: string | null;
+  category: string;
+  mastery: string;
+  times_asked: number;
+  /** 判定した時点の本文のキー。分ける前に本文が編集されていないかの確認に使う。 */
+  content_key: string | null;
+}
+
+/** 分けたあとの1枚。target・answer はそのカードで毎回問うことと、その答え。 */
+export interface SplitCardDraft {
+  title: string;
+  explanation: string;
+  target: string;
+  answer: string;
+}
+
+/** 分割のつながり。parent は分ける前の元のナレッジ、children はそこから分けたカード。 */
+export interface KnowledgeSplitLinks {
+  parent: { id: string; title: string } | null;
+  children: { id: string; title: string; mastery: string; archived: boolean }[];
+}
+
 /** 回答の受付結果。四択と無回答はその場で記録された結果を持つ。 */
 export interface ReviewAnswerResult {
   id: number;

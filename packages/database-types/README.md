@@ -10,9 +10,10 @@ generated this snapshot from that applied schema.
 The export includes `public,graphql_public`; it contains no data rows or credentials.
 It is imported with `import type`; the generated runtime `Constants` is unused.
 
-On 2026-11-29 (UTC) the objects of Knowledge's `20261129140800_review_targets`
-(table `review_targets` and its functions) were added by hand in the generator's
-format after that migration was applied, because no management token was
+On 2026-11-29/30 (UTC) the objects of Knowledge's `20261129140800_review_targets`
+and `20261130004200_knowledge_split` (tables `review_targets`, `knowledge_splits`
+and their functions) were added by hand in the generator's format after those
+migrations were applied, because no management token was
 available in that session. Other changes applied to production that day are not
 in this file. Replace it with a full regeneration when one is next run.
 

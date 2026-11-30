@@ -6,6 +6,7 @@ import type { Knowledge } from "../types";
 import { InsightGroupsPanel } from "./InsightGroupsPanel";
 import { InsightListPanel } from "./InsightListPanel";
 import { NotesPanel, type NoteSelection } from "./NotesPanel";
+import { SplitCandidatesPanel } from "./SplitCandidatesPanel";
 import type { ReviewScope } from "./ReviewView";
 import { TagGroupsPanel } from "./TagGroupsPanel";
 
@@ -34,6 +35,8 @@ interface Props {
   sourceLoading: boolean;
   sourceError: string | null;
   onRetrySources: () => void;
+  /** 分ける候補でカードを分けたあと、ナレッジの一覧を読み直す。 */
+  onSplit: () => void | Promise<void>;
 }
 
 const TABS: { tab: OrganizeTab; label: string }[] = [
@@ -41,17 +44,19 @@ const TABS: { tab: OrganizeTab; label: string }[] = [
   { tab: "insights", label: "示唆" },
   { tab: "tags", label: "タグ" },
   { tab: "notes", label: "ノート" },
+  { tab: "split", label: "分ける候補" },
 ];
 
 /** ナレッジ→示唆→問いを整理する画面。問い・示唆・タグを1ページのタブで切り替える。説明はヘルプページに置く。 */
 export function OrganizeView({
   tab, questionId, allKnowledge, activeKnowledge, insightStore, groupStore, loading, error,
   onTabChange, onOpenKnowledge, onExit, onOpenHelp, noteSelection, onNoteSelect, onReviewNote, onRemoveAutoTag, onRestoreAutoTag,
-  sourceLoading, sourceError, onRetrySources,
+  sourceLoading, sourceError, onRetrySources, onSplit,
 }: Props) {
   // ノートは問いとテーマの数。テーマの数はノートの一覧を読むまで分からないので出さない。
   const counts: Record<OrganizeTab, number | null> = {
     notes: null,
+    split: null,
     questions: groupStore.groups.length,
     insights: insightStore.insights.length,
     tags: new Set(activeKnowledge.flatMap((item) => allTagNames(item))).size,
@@ -97,6 +102,7 @@ export function OrganizeView({
             sourceError={sourceError}
           />
         )}
+        {tab === "split" && <SplitCandidatesPanel onSplit={onSplit} />}
         {tab === "questions" && (
           <InsightGroupsPanel
             key={questionId ?? "none"}

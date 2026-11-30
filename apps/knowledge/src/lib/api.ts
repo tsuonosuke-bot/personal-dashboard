@@ -1,7 +1,7 @@
 import type {
   DailyReviewStatus, InsightAnalysis, InsightGroup, InsightGroupMember, Knowledge, KnowledgeInsight, KnowledgeDraft, MasteryHistoryEvent, QuizLog, QuizVerdict,
   PendingReviewAnswer, ReviewAnswerResult, ReviewBatchSummary, ReviewConfirmation, ReviewGenerationHold, ReviewQuestion, ReviewQueueStatus,
-  ReviewTargetEdit, ReviewTargetSettings, QuestionFixResult,
+  ReviewTargetEdit, ReviewTargetSettings, QuestionFixResult, SplitCandidate, SplitCardDraft, KnowledgeSplitLinks,
   SpeakingPracticeLog, SpeakingPracticeMode, SpeakingPracticeStart, SpeakingPracticeType,
   SpeakingPracticeWrite, EmbeddingBatchSummary, SemanticIndexStatus, SemanticSearchResult, SemanticSourceType, QuestionMaterials, RelatedItem, NoteTopic, ThemeNote,
 } from "../types";
@@ -24,6 +24,10 @@ import {
   parseReviewQueueStatus,
   parseReviewTargetSettings,
   parseQuestionFixResult,
+  parseSplitCandidates,
+  parseSplitCheckResult,
+  parseSplitSuggestion,
+  parseKnowledgeSplitLinks,
   parseSpeakingPracticeLog,
   parseSpeakingPracticeStart,
   parseEmbeddingBatchSummary,
@@ -644,6 +648,39 @@ export async function fixReviewQuestion(
   edit: ReviewTargetEdit & { withdraw: boolean },
 ): Promise<QuestionFixResult> {
   return parseQuestionFixResult(await postReviewQueue("/api/review-queue/fix", { id, ...edit }));
+}
+
+/** AIが「独立した事実を複数含む」と判定し、まだ決めていないカードと、未判定の件数。 */
+export async function getSplitCandidates(): Promise<{ items: SplitCandidate[]; unchecked: number }> {
+  return parseSplitCandidates(await requestJson("/api/knowledge/split-candidates", { method: "GET" }));
+}
+
+/** 未判定のカードを最大20件AIで判定する。 */
+export async function runSplitCheck(): Promise<{ checked: number; unchecked: number }> {
+  return parseSplitCheckResult(await postReviewQueue("/api/knowledge/split-candidates", {}));
+}
+
+function splitPath(knowledgeId: string): string {
+  return `/api/knowledge/${encodeURIComponent(knowledgeId)}/split`;
+}
+
+export async function getKnowledgeSplit(knowledgeId: string): Promise<KnowledgeSplitLinks> {
+  return parseKnowledgeSplitLinks(await requestJson(splitPath(knowledgeId), { method: "GET" }));
+}
+
+/** AIの分け方の案。保存はしない。 */
+export async function suggestKnowledgeSplit(knowledgeId: string): Promise<{ cards: SplitCardDraft[]; content_key: string | null }> {
+  return parseSplitSuggestion(await postReviewQueue(splitPath(knowledgeId), { action: "suggest" }));
+}
+
+/** 確認した案でカードを分ける。元のナレッジはアーカイブし、分けたカードを新しく作る。 */
+export async function splitKnowledge(knowledgeId: string, expectedKey: string | null, cards: SplitCardDraft[]): Promise<void> {
+  await postReviewQueue(splitPath(knowledgeId), { action: "split", expected_key: expectedKey, cards });
+}
+
+/** 分けずにこのままにする（候補に二度と出さない）。 */
+export async function keepKnowledgeUnsplit(knowledgeId: string): Promise<void> {
+  await postReviewQueue(splitPath(knowledgeId), { action: "keep" });
 }
 
 export async function getPendingReviewAnswers(): Promise<PendingReviewAnswer[]> {

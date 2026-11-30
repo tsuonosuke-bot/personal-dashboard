@@ -1017,6 +1017,12 @@
 :root[data-theme="dark"] .question-fix-current span {
   color: var(--text-secondary);
 }
+:root[data-theme="dark"] .split-candidate-text {
+  color: var(--text-secondary);
+}
+:root[data-theme="dark"] .split-card {
+  border: 0;
+}
 :root[data-theme="dark"] .review-target-settings dt {
   color: var(--text-secondary);
 }

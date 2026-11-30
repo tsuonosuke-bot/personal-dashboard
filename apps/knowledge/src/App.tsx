@@ -131,6 +131,7 @@ export default function App() {
           sourceLoading={sourceState.loading}
           sourceError={sourceState.error}
           onRetrySources={() => setSourceRetry((value) => value + 1)}
+          onSplit={async () => { await reloadAfterConfirmation(); }}
         />
         {selected && (
           <KnowledgeDetailModal
@@ -142,6 +143,7 @@ export default function App() {
             insightStore={insightStore}
             insightGroupStore={insightGroupStore}
             onRemoveAutoTag={(tag) => void removeAutoTagFrom(selected, tag)}
+            onSplit={async () => { closeKnowledge(); await reloadAfterConfirmation(); }}
           />
         )}
       </Suspense>
@@ -166,6 +168,7 @@ export default function App() {
             insightStore={insightStore}
             insightGroupStore={insightGroupStore}
             onRemoveAutoTag={(tag) => void removeAutoTagFrom(selected, tag)}
+            onSplit={async () => { closeKnowledge(); await reloadAfterConfirmation(); }}
           />
         )}
       </Suspense>
@@ -224,6 +227,7 @@ export default function App() {
             insightStore={insightStore}
             insightGroupStore={insightGroupStore}
             onRemoveAutoTag={(tag) => void removeAutoTagFrom(selected, tag)}
+            onSplit={async () => { closeKnowledge(); await reloadAfterConfirmation(); }}
           />
         )}
       </Suspense>

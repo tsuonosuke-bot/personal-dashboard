@@ -135,6 +135,20 @@ Supabase project ref: `plwlxwidpqbunugfxjhp`
   `pick_review_generation_item`（期限・新規の枠・保留を見ない1件）でその場で作り直す。採点が始まった回答は記録され、設定は次の出題から反映する
 - ナレッジ詳細の「出題設定」は `GET/PUT /api/knowledge/:id/review-target`。保存しても出題待ちの問題は作り直さない
 
+### `knowledge_splits`（独立した事実を複数含むカードの分割）
+
+- 1行が分けたカード1枚（`child_id` がPK）。`parent_id` は分ける前の元のナレッジ、`position` は1〜10の順番。どちらもナレッジ削除で連動削除
+- 元のナレッジは新しい状態を作らずにアーカイブする。出題・期限・集計の関数はすべてアーカイブ済みを外すので、スケジューラは変えない
+- `split_knowledge(p_parent, p_expected_version, p_children)`: 2〜10枚を1トランザクションで作る。分けたカードは元の category・tags・priority・knowledge_kind・
+  source_note・claim_evidence・learned_on を引き継ぐ新しいカード（未学習、四択から）で、最初の期限は1日ずつずらす（新規の1日の枠はそのまま効く）。
+  各カードに確定した問う対象（`review_targets`、`user`）を付け、元の出題待ちの問題は `discarded_reason = 'split'` で破棄する。
+  本文を編集済み（`knowledge_content_key` が違う）は `PT409`（409）、アーカイブ済み・存在しないは `PT404`（404）、分けたカードをさらに分けると 22023
+- 分けた元は、分けたカードが残っている間は復元できない（トリガー `prevent_restoring_split_original`、`PT409`）。
+- 分ける候補は `list_split_candidates`（今の本文で `compound = true`、`split_decision` が空、分けたカードではない）。「そのまま」は `set_split_decision(..., 'keep')`。
+  未判定のカードは `list_compound_check_items` から20件ずつAIで判定し、`save_review_targets` で `compound` を保存する（`POST /api/knowledge/split-candidates`）
+- API: `GET/POST /api/knowledge/split-candidates`、`GET/POST /api/knowledge/:id/split`（`action`: suggest・split・keep・undecide）。
+  画面は整理ページの「分ける候補」タブ（`?view=organize&tab=split`）と、ナレッジ詳細の「元のナレッジ」「分けたカード」「このカードを分ける」
+
 ### `review_generation_holds`（問題を作れなかったカード）
 
 - 生成した問題が条件（`generationIssue`）を満たさなければ、その項目だけを前回の問題文と理由（`previous_attempt`）を添えて
