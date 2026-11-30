@@ -46,18 +46,72 @@ export function groupRecentNotes(rows: unknown[]): Map<string, RecentNote[]> {
 /** 1件あたり直近何回分のつまずきメモを出題の参考に渡すか。 */
 export const NOTES_PER_ITEM = 2;
 
-/** その回で何を問うか。weak_point は直近の回答で外した点、core は本文（title・explanation）の知識。 */
-export type QuestionFocus = "weak_point" | "core";
+/** 問う対象の答えの種類。short は一言で答えられるもの、explain は理由・使い分けなど説明が要るもの。 */
+export type AnswerKind = "short" | "explain";
 
-/**
- * 直近の回答で外していて、その前は外していなければ、外した点を突く。それ以外は本文の知識を問う。
- * メモは正解でも毎回付くため、メモがあるだけで弱点を突くと本文の知識が問われなくなる。
- * 続けて外しているときも、前回すでに弱点を突いたものとみなして本文に戻る。
- */
-export function questionFocus(notes: RecentNote[]): QuestionFocus {
-  const [latest, previous] = notes;
-  if (!latest || latest.verdict === "正解") return "core";
-  return previous && previous.verdict !== "正解" ? "core" : "weak_point";
+/** ナレッジごとに固定した、問う対象とその答え（review_targets）。 */
+export interface ReviewTarget {
+  target: string;
+  answer: string;
+  answerKind: AnswerKind;
+  source: "ai" | "user";
+}
+
+/** 生成に渡す、ナレッジごとの出題設定。pinned が null なら、AIが問う対象を決めて返す。 */
+export interface ReviewTargetInfo {
+  pinned: ReviewTarget | null;
+  /** 学習者本人が残した出題の指示。 */
+  instruction: string | null;
+}
+
+/** 問う対象・答え・指示の上限（文字数）。DBのCHECK制約と同じ値にする。 */
+export const TARGET_LIMITS = { target: 300, answer: 500, instruction: 1000 } as const;
+
+function isAnswerKind(value: unknown): value is AnswerKind {
+  return value === "short" || value === "explain";
+}
+
+/** get_review_targets の行を、ナレッジごとの出題設定にまとめる。形の合わない行は使わない。 */
+export function groupReviewTargets(rows: unknown[]): Map<string, ReviewTargetInfo> {
+  const byId = new Map<string, ReviewTargetInfo>();
+  for (const row of rows) {
+    if (typeof row !== "object" || row === null) continue;
+    const { knowledge_id, target, answer, answer_kind, target_source, instruction } = row as Record<string, unknown>;
+    if (typeof knowledge_id !== "string") continue;
+    const source = target_source === "ai" || target_source === "user" ? target_source : null;
+    const pinned: ReviewTarget | null = typeof target === "string" && target.trim()
+      && typeof answer === "string" && answer.trim() && isAnswerKind(answer_kind) && source
+      ? { target: target.trim(), answer: answer.trim(), answerKind: answer_kind, source }
+      : null;
+    const note = typeof instruction === "string" && instruction.trim() ? instruction.trim() : null;
+    if (pinned || note) byId.set(knowledge_id, { pinned, instruction: note });
+  }
+  return byId;
+}
+
+/** AIが pinned のない項目に提案した、問う対象。compound は独立した事実が複数あるかの判定。 */
+export interface ProposedTarget {
+  target: string | null;
+  answer: string | null;
+  answerKind: AnswerKind | null;
+  compound: boolean | null;
+}
+
+/** ツール出力の target・target_answer・answer_kind・compound を検証する。形が合わない値は捨てる。 */
+export function readProposedTarget(entry: Record<string, unknown>): ProposedTarget | null {
+  const target = typeof entry.target === "string" ? entry.target.trim() : "";
+  const answer = typeof entry.target_answer === "string" ? entry.target_answer.trim() : "";
+  const kind = isAnswerKind(entry.answer_kind) ? entry.answer_kind : null;
+  const complete = target && answer && kind
+    && target.length <= TARGET_LIMITS.target && answer.length <= TARGET_LIMITS.answer;
+  const compound = typeof entry.compound === "boolean" ? entry.compound : null;
+  if (!complete && compound === null) return null;
+  return {
+    target: complete ? target : null,
+    answer: complete ? answer : null,
+    answerKind: complete ? kind : null,
+    compound,
+  };
 }
 
 /**
@@ -72,8 +126,8 @@ export const QUESTION_CHAR_LIMITS: Record<QuizFormat, number> = {
   "産出": 160,
 };
 
-/** AIへ渡した入力の名前。英語の例文に普通に出る title・focus・explanation 単体は含めない。 */
-const INPUT_FIELD_NAME = /past_notes|weak_point|required_format|allowed_formats|expected_answer|times_asked|previous_attempt|explanation\s*(?:で|が|に|の|を|は|から)/u;
+/** AIへ渡した入力の名前。英語の例文に普通に出る title・target・explanation 単体は含めない。 */
+const INPUT_FIELD_NAME = /past_notes|pinned_target|user_instruction|target_answer|answer_kind|weak_point|required_format|allowed_formats|expected_answer|times_asked|previous_attempt|explanation\s*(?:で|が|に|の|を|は|から)/u;
 
 /** 「直近では〜を問うたので」のように、出題側の事情を学習者へ説明している書き方。 */
 const GENERATOR_REMARK = /(?:直近|前回|前々回|これまで)(?:では|で|に|の|は|まで)[^。？?]{0,20}(?:問うた|問われた|出題|外した|間違え)/u;
@@ -142,6 +196,8 @@ export interface GeneratedQuestion {
   explanation: string | null;
   /** この問題文に対する想定解。漏れの検査と、回答直後の表示に使う。AIが返さなければnull。 */
   expectedAnswer: string | null;
+  /** AIが提案した問う対象と、複数の事実を含むかの判定。返さなければnull。 */
+  proposedTarget: ProposedTarget | null;
 }
 
 /** AIの選択肢と正解を受け取れる形に正規化し、不採用時は利用者向けの理由も返す。 */
@@ -266,19 +322,28 @@ export function isPickedItem(value: unknown): value is PickedItem {
 }
 
 /**
- * おまかせ指定のとき、DB状態から許可できる形式だけを返す。複数ある場合は、
- * ナレッジの構造を読めるAIに最適な1つを選ばせる。
+ * おまかせ指定のとき、DB状態から許可できる形式だけを返す。
+ * 形式は思い出し方の難しさだけを上げ、答えさせる中身（問う対象）は変えない。
+ * 四択（初めて・定着前・再学習の再認）→ 一問一答（再学習の想起・学習中）→ 問う対象の答えの種類に合う形式。
+ * answerKind は固定した問う対象の答えの種類。まだ対象がなければnullで、複数の候補からAIに選ばせる。
  */
-export function allowedFormats(item: PickedItem, requested: QuizFormatRequest): QuizFormat[] {
+export function allowedFormats(
+  item: PickedItem,
+  requested: QuizFormatRequest,
+  answerKind: AnswerKind | null = null,
+): QuizFormat[] {
   if (requested !== AUTO_FORMAT) return [requested];
   if (item.relearning_stage === "recognition") return ["四択"];
   if (item.relearning_stage === "recall") return ["一問一答"];
   if (item.mastery === "未学習" || (item.mastery === "学習中" && item.stability_hours < 24)) {
     return ["四択"];
   }
-  if (item.mastery === "学習中") return ["一問一答"];
+  // 説明が要る対象を一問一答で問うと、答えを一言に削らせることになる。
+  if (item.mastery === "学習中") return answerKind === "explain" ? ["記述説明"] : ["一問一答"];
+  // 語学は覚えた表現そのものを使わせる。答えるのは同じ表現なので、問う対象は変わらない。
   if (PRODUCTION_CATEGORIES.has(item.category)) return ["産出"];
-  if (item.mastery === "定着") return ["一問一答", "記述説明", "産出"];
+  if (answerKind === "short") return ["一問一答"];
+  if (answerKind === "explain") return ["記述説明"];
   return ["一問一答", "記述説明"];
 }
 
@@ -306,12 +371,21 @@ export interface QuestionToolInput {
   correct_choice?: unknown;
   explanation?: unknown;
   expected_answer?: unknown;
+  target?: unknown;
+  target_answer?: unknown;
+  answer_kind?: unknown;
+  compound?: unknown;
 }
 
+/**
+ * 生成した問題を採用できるか確かめる。採用できなければ理由を返す。
+ * targetAnswer は固定した問う対象の答え。短ければ、問題文に出ていないかも確かめる。
+ */
 export function generationIssue(
   item: PickedItem,
   generated: GeneratedQuestion | undefined,
   parserIssue: string | undefined,
+  targetAnswer: string | null = null,
 ): string | null {
   if (!generated) return parserIssue ?? "AIの応答にこの項目の問題が含まれていませんでした。";
   if (questionRevealsTitle(item.title, generated.question)) {
@@ -322,6 +396,10 @@ export function generationIssue(
   if (generated.expectedAnswer && generated.expectedAnswer.length <= MAX_LEAK_CHECK_ANSWER_CHARS
     && questionRevealsTitle(generated.expectedAnswer, generated.question)) {
     return "問題文に想定解の語句がそのまま含まれています。答えを伏せてください。";
+  }
+  if (targetAnswer && targetAnswer.length <= MAX_LEAK_CHECK_ANSWER_CHARS
+    && questionRevealsTitle(targetAnswer, generated.question)) {
+    return "問題文に、この項目で問う対象の答えがそのまま含まれています。答えを伏せてください。";
   }
   if (!hasConsistentWordCount(item, generated.question)) {
     const requested = requestedWordCount(generated.question);

@@ -80,6 +80,45 @@ export interface ReviewQuestion {
   category: string;
 }
 
+/**
+ * ナレッジごとの出題設定。target・answer はこのナレッジで毎回問うことと、その答え。
+ * まだ決まっていなければnull（次の出題でAIが本文の中心から選ぶ）。instruction は自分で残した出題の指示。
+ */
+export interface ReviewTargetSettings {
+  target: string | null;
+  answer: string | null;
+  answer_kind: "short" | "explain" | null;
+  /** ai はAIが選んだ対象（本文を編集すると選び直す）、user は自分で書いた対象。 */
+  target_source: "ai" | "user" | null;
+  instruction: string | null;
+}
+
+/** keep は今の対象のまま、set は書いた内容を自分の対象にする、clear はAIに選び直させる。 */
+export type ReviewTargetAction = "keep" | "set" | "clear";
+
+export interface ReviewTargetEdit {
+  target_action: ReviewTargetAction;
+  target?: string;
+  answer?: string;
+  /** set のときの答え方。short は一言、explain は説明。 */
+  answer_kind?: "short" | "explain";
+  instruction: string | null;
+}
+
+/**
+ * 問いを直したとき、その問題をどうしたか。discarded は出題中に取り下げた、withdrawn は採点前の回答を
+ * 記録せずに取り消した、kept は回答を残した（記録する）、already_graded は採点が始まっていて取り消せなかった。
+ */
+export type QuestionFixRemoval = "discarded" | "withdrawn" | "kept" | "already_graded";
+
+export interface QuestionFixResult {
+  removal: QuestionFixRemoval;
+  target: ReviewTargetSettings;
+  /** その場で作り直した問題。作れなかったらnull（次の問題生成で作る）。 */
+  question: ReviewQuestion | null;
+  note: string | null;
+}
+
 /** 回答の受付結果。四択と無回答はその場で記録された結果を持つ。 */
 export interface ReviewAnswerResult {
   id: number;

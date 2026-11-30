@@ -44,14 +44,28 @@ test("回答した直後に想定解で答え合わせし、AIの採点は学習
   assert.doesNotMatch(view, /KnowledgeFormModal|InsightNotes/);
 });
 
-test("おかしな問題は確認のうえ取り下げ、記録せずに次へ進む", async () => {
-  const [view, session] = await Promise.all([
+test("意図と違う問いは、出題中も答え合わせでも直せ、採点前の回答は記録せずに作り直せる", async () => {
+  const [view, session, panel, detail] = await Promise.all([
     readFile(new URL("../src/components/ReviewView.tsx", import.meta.url), "utf8"),
     readFile(new URL("../src/hooks/useReviewSession.ts", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/QuestionFixPanel.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/components/KnowledgeDetailModal.tsx", import.meta.url), "utf8"),
   ]);
-  assert.match(view, /問題を取り下げる/);
-  assert.match(view, /window\.confirm\("この問題を取り下げますか？/);
-  assert.match(session, /await discardReviewQuestion\(current\.id\);[\s\S]*?status: "discarded"[\s\S]*?await advance\(\);/);
+  // 出題中と答え合わせの両方に「問いを直す」を出す。取り下げだけのボタンは置き換えた
+  assert.equal(view.match(/>問いを直す</g)?.length, 2);
+  assert.doesNotMatch(view, /問題を取り下げる/);
+  assert.match(view, /phase=\{result \? "graded" : "answered"\}/);
+  // 出題中に直したら、取り下げて作り直した問題を最後に足し、次へ進む
+  assert.match(session, /fixReviewQuestion\(current\.id, \{ \.\.\.edit, withdraw: false \}\)[\s\S]*?status: "fixed"[\s\S]*?appendQuestion\(result\.question\);[\s\S]*?await advance\(\);/);
+  // 答え合わせでは、採点前の回答を取り消せたときだけ「記録なし」にする
+  assert.match(session, /if \(result\.removal === "withdrawn"\)/);
+  // 採点待ちなら「この回答は記録しない」を既定でオンにする。回答前は問う対象（答えを含む）を隠す
+  assert.match(panel, /useState\(true\)/);
+  assert.match(panel, /この回答は記録しない/);
+  assert.match(panel, /useState\(phase !== "question"\)/);
+  assert.match(panel, /表示する（答えが見えます）/);
+  // ナレッジ詳細からも出題設定を見て直せる
+  assert.match(detail, /<ReviewTargetSettingsBlock/);
 });
 
 test("復習画面から手動で採点と問題生成ができ、上限到達時は生成ボタンを止める", async () => {

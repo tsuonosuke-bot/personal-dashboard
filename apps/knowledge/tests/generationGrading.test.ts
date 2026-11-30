@@ -51,7 +51,16 @@ test("出題形式は知識の状態で決め、許可されていない形式�
   const relearning = item("a", "選択と集中", { relearning_stage: "recognition" });
   const settled = item("b", "サイロ化", { mastery: "定着" });
   assert.deepEqual(allowedFormats(relearning, "おまかせ"), ["四択"]);
-  assert.deepEqual(allowedFormats(settled, "おまかせ"), ["一問一答", "記述説明", "産出"]);
+  // 問う対象がまだなければ、答えの種類に合う形式をAIに選ばせる。産出は語学だけ
+  assert.deepEqual(allowedFormats(settled, "おまかせ"), ["一問一答", "記述説明"]);
+  // 問う対象を固定したら、形式は答えの種類で1つに決まる（中身の違う課題に上げない）
+  assert.deepEqual(allowedFormats(settled, "おまかせ", "short"), ["一問一答"]);
+  assert.deepEqual(allowedFormats(settled, "おまかせ", "explain"), ["記述説明"]);
+  assert.deepEqual(allowedFormats(item("c", "理由", { mastery: "学習中" }), "おまかせ", "explain"), ["記述説明"]);
+  assert.deepEqual(allowedFormats(item("d", "in tandem", { mastery: "定着", category: "英語" }), "おまかせ", "short"), ["産出"]);
+  // 定着前と再学習は、答えの種類にかかわらず四択・一問一答
+  assert.deepEqual(allowedFormats(relearning, "おまかせ", "explain"), ["四択"]);
+  assert.deepEqual(allowedFormats(item("e", "x", { mastery: "未学習" }), "おまかせ", "explain"), ["四択"]);
 
   await withAi([() => aiJson({ questions: [
     { id: "a", question: "強みに資源を集める方針は？", format: "一問一答", expected_answer: "選択と集中" },

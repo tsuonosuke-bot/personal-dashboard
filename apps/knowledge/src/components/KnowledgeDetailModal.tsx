@@ -6,6 +6,7 @@ import type { InsightStore } from "../hooks/useInsights";
 import { useModalDialog } from "../hooks/useModalDialog";
 import { InsightNotes } from "./InsightNotes";
 import { KnowledgeReviewHistory } from "./KnowledgeReviewHistory";
+import { ReviewTargetSettingsBlock } from "./ReviewTargetSettingsBlock";
 import type { Knowledge } from "../types";
 
 interface Props {
@@ -81,6 +82,8 @@ export function KnowledgeDetailModal({
           )}
 
           {insightStore && <InsightNotes knowledgeId={knowledge.id} store={insightStore} groupStore={insightGroupStore} />}
+
+          {!knowledge.archived && <ReviewTargetSettingsBlock key={knowledge.id} knowledgeId={knowledge.id} />}
 
           <div className="metric-grid">
             <div><span>正答率</span><strong>{knowledge.accuracy == null ? "-" : `${Math.round(knowledge.accuracy * 100)}%`}</strong></div>

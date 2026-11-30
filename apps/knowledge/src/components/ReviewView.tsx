@@ -3,8 +3,9 @@ import { runReviewBatch } from "../lib/api";
 import type { InsightGroupStore } from "../hooks/useInsightGroups";
 import type { InsightStore } from "../hooks/useInsights";
 import { useReviewSession, type ReviewFeedback } from "../hooks/useReviewSession";
-import type { Knowledge, ReviewBatchSummary, ReviewQuestion, ReviewQueueStatus } from "../types";
+import type { Knowledge, QuestionFixResult, ReviewBatchSummary, ReviewQuestion, ReviewQueueStatus, ReviewTargetEdit } from "../types";
 import { KnowledgeDetailModal } from "./KnowledgeDetailModal";
+import { QuestionFixPanel } from "./QuestionFixPanel";
 import { ReviewResultActions, type KnowledgeUpdate } from "./ReviewLogParts";
 import { ReviewQueueSummary } from "./ReviewQueueSummary";
 import { RelatedKnowledgePanel } from "./RelatedKnowledgePanel";
@@ -53,6 +54,18 @@ const VERDICT_CLASS: Record<string, string> = {
   部分正解: "quiz-verdict-partial",
   不正解: "quiz-verdict-ng",
 };
+
+/** 問いを直したあとに出す一言。作れなかった理由があれば添える。 */
+function fixMessage(result: QuestionFixResult): string {
+  const made = result.question ? "作り直した問題は、この回の最後に出します。" : "";
+  const base = {
+    discarded: `問いを直しました。${made}`,
+    withdrawn: `この回答は記録しませんでした。${made}`,
+    kept: "保存しました。次の出題から反映します。",
+    already_graded: "採点が始まっていたため、この回の結果は記録されます。設定は次の出題から反映します。",
+  }[result.removal];
+  return result.note ? `${base}${result.note}` : base;
+}
 
 function batchMessage(summary: ReviewBatchSummary): string {
   if (summary.status === "busy") return summary.kind === "grade" ? "別の採点が実行中です。少し待ってから確認してください。" : "別の問題生成が実行中です。少し待ってから確認してください。";
@@ -132,16 +145,19 @@ export function ReviewView({
     session.reset();
   };
 
-  const report = () => {
-    if (!window.confirm("この問題を取り下げますか？\n記録はせず、次の問題生成で作り直します。")) return;
-    void session.discardCurrent();
+  const [fixNotice, setFixNotice] = useState<string | null>(null);
+  /** 出題中の問いを直す。取り下げられなかったら（その間に回答された等）、今の問題に留まる。 */
+  const fixQuestion = async (edit: ReviewTargetEdit): Promise<boolean> => {
+    const result = await session.fixCurrent(edit);
+    if (result) setFixNotice(fixMessage(result));
+    return result !== null;
   };
 
   const answered = session.outcomes.filter((outcome) => outcome.status === "graded" || outcome.status === "answered");
   const graded = session.outcomes.filter((outcome) => outcome.status === "graded");
   const waiting = session.outcomes.filter((outcome) => outcome.status === "answered");
   const skipped = session.outcomes.filter((outcome) => outcome.status === "skipped");
-  const discarded = session.outcomes.filter((outcome) => outcome.status === "discarded");
+  const fixed = session.outcomes.filter((outcome) => outcome.status === "fixed");
   const waitingCount = gradedHere && queueStatus ? queueStatus.waiting_grading : waiting.length;
   const inSession = session.stage === "question" || session.stage === "feedback" || session.stage === "loading";
 
@@ -161,6 +177,7 @@ export function ReviewView({
       <main className="quiz-body">
         {session.error && <div className="err compact" role="alert">{session.error}</div>}
         {batchNotice && <div className="review-batch-notice" role="status">{batchNotice}</div>}
+        {fixNotice && session.stage === "question" && <div className="review-batch-notice" role="status">{fixNotice}</div>}
 
         {inSession && (
           <div className="review-session-bar">
@@ -223,14 +240,14 @@ export function ReviewView({
         {session.stage === "question" && session.current && (
           <ReviewQuestionCard
             key={session.current.id}
-            number={answered.length + skipped.length + discarded.length + 1}
+            number={answered.length + skipped.length + fixed.length + 1}
             question={session.current}
             answer={answer}
             busy={session.busy}
             onAnswer={setAnswer}
-            onSubmit={() => void session.answerCurrent(answer)}
-            onSkip={session.skipCurrent}
-            onReport={report}
+            onSubmit={() => { setFixNotice(null); void session.answerCurrent(answer); }}
+            onSkip={() => { setFixNotice(null); session.skipCurrent(); }}
+            onFix={fixQuestion}
           />
         )}
 
@@ -244,7 +261,9 @@ export function ReviewView({
             insightGroupStore={insightGroupStore}
             onOpenDetail={(item) => setDetailId(item.id)}
             onOpenKnowledgeId={setDetailId}
-            onNext={() => void session.next()}
+            busy={session.busy}
+            onFix={session.fixAnswered}
+            onNext={() => { setFixNotice(null); void session.next(); }}
           />
         )}
 
@@ -267,7 +286,7 @@ export function ReviewView({
               <li><strong>{graded.length}</strong><span>その場で記録（四択・無回答）</span></li>
               <li><strong>{waitingCount}</strong><span>{gradedHere ? "採点待ち（全体）" : "採点待ち"}</span></li>
               {skipped.length > 0 && <li><strong>{skipped.length}</strong><span>スキップ（次回また出ます）</span></li>}
-              {discarded.length > 0 && <li><strong>{discarded.length}</strong><span>取り下げ（作り直します）</span></li>}
+              {fixed.length > 0 && <li><strong>{fixed.length}</strong><span>問いを直した（記録なし）</span></li>}
             </ul>
             {graded.length > 0 && (
               <p className="muted">
@@ -314,7 +333,7 @@ export function ReviewView({
 }
 
 function ReviewQuestionCard({
-  number, question, answer, busy, onAnswer, onSubmit, onSkip, onReport,
+  number, question, answer, busy, onAnswer, onSubmit, onSkip, onFix,
 }: {
   number: number;
   question: ReviewQuestion;
@@ -323,11 +342,12 @@ function ReviewQuestionCard({
   onAnswer: (text: string) => void;
   onSubmit: () => void;
   onSkip: () => void;
-  onReport: () => void;
+  onFix: (edit: ReviewTargetEdit) => Promise<boolean>;
 }) {
+  const [fixing, setFixing] = useState(false);
   // Ctrl+Enter（Macは⌘+Enter）でも回答する。記述欄でも四択の選択肢でも効くようにカード全体で受ける。
   const submitOnShortcut = (event: KeyboardEvent) => {
-    if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
+    if (fixing || event.key !== "Enter" || !(event.metaKey || event.ctrlKey)) return;
     if (event.nativeEvent.isComposing || event.repeat || busy) return;
     event.preventDefault();
     onSubmit();
@@ -340,7 +360,17 @@ function ReviewQuestionCard({
         <span className="quiz-question-format">{question.format}</span>
       </p>
       <p className="quiz-question-text">{question.question}</p>
-      {question.choices ? (
+      {fixing ? (
+        <QuestionFixPanel
+          knowledgeId={question.knowledge_id}
+          phase="question"
+          busy={busy}
+          onCancel={() => setFixing(false)}
+          onSubmit={(edit) => {
+            void onFix(edit).then((done) => { if (done) setFixing(false); });
+          }}
+        />
+      ) : question.choices ? (
         <div className="quiz-choices" role="radiogroup" aria-label="選択肢">
           {question.choices.map((choice) => (
             <label key={choice} className={`quiz-choice${answer === choice ? " selected" : ""}`}>
@@ -368,24 +398,28 @@ function ReviewQuestionCard({
           onChange={(event) => onAnswer(event.target.value)}
         />
       )}
-      <p className="muted review-answer-hint">
-        空欄で送ると「思い出せなかった」として記録します。⌘/Ctrl+Enterでも回答できます。
-      </p>
-      <div className="quiz-question-actions">
-        <button className="text-button review-report" onClick={onReport} disabled={busy}>問題を取り下げる</button>
-        <span className="action-spacer" />
-        <button className="text-button" onClick={onSkip} disabled={busy}>スキップ</button>
-        <button className="primary-button" onClick={onSubmit} disabled={busy}>
-          {busy ? "送信中…" : "回答する"}
-        </button>
-      </div>
+      {!fixing && (
+        <>
+          <p className="muted review-answer-hint">
+            空欄で送ると「思い出せなかった」として記録します。⌘/Ctrl+Enterでも回答できます。
+          </p>
+          <div className="quiz-question-actions">
+            <button className="text-button review-report" onClick={() => setFixing(true)} disabled={busy}>問いを直す</button>
+            <span className="action-spacer" />
+            <button className="text-button" onClick={onSkip} disabled={busy}>スキップ</button>
+            <button className="primary-button" onClick={onSubmit} disabled={busy}>
+              {busy ? "送信中…" : "回答する"}
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }
 
 /** 回答した直後の答え合わせ。四択と無回答は確定した結果、それ以外は想定解を示す。 */
 function ReviewFeedbackCard({
-  feedback, item, onKnowledgeUpdate, insightStore, insightGroupStore, onOpenDetail, onOpenKnowledgeId, onNext,
+  feedback, item, onKnowledgeUpdate, insightStore, insightGroupStore, onOpenDetail, onOpenKnowledgeId, busy, onFix, onNext,
 }: {
   feedback: ReviewFeedback;
   item: Knowledge | undefined;
@@ -394,10 +428,21 @@ function ReviewFeedbackCard({
   insightGroupStore: InsightGroupStore;
   onOpenDetail: (item: Knowledge) => void;
   onOpenKnowledgeId: (id: string) => void;
+  busy: boolean;
+  onFix: (edit: ReviewTargetEdit, withdraw: boolean) => Promise<QuestionFixResult | null>;
   onNext: () => void;
 }) {
   const { question, answer, accepted } = feedback;
   const result = accepted.result;
+  const [fixing, setFixing] = useState(false);
+  const [fixResult, setFixResult] = useState<QuestionFixResult | null>(null);
+  const withdrawn = fixResult?.removal === "withdrawn";
+  const submitFix = async (edit: ReviewTargetEdit, withdraw: boolean) => {
+    const fixedResult = await onFix(edit, withdraw);
+    if (!fixedResult) return;
+    setFixResult(fixedResult);
+    setFixing(false);
+  };
   const modelAnswer = result?.correct_answer ?? accepted.expected_answer;
   return (
     <div className="quiz-question card review-feedback">
@@ -421,15 +466,33 @@ function ReviewFeedbackCard({
           </div>
         )}
       </dl>
-      <p className="muted review-answer-hint">
-        {result
-          ? "この結果は記録済みです。"
-          : "AIによる採点と講評は、1時間以内に学習ログへ届きます。"}
-      </p>
-      <div className="quiz-question-actions">
-        <span className="action-spacer" />
-        <button className="primary-button" onClick={onNext} autoFocus>次の問題へ →</button>
-      </div>
+      {fixResult ? (
+        <p className="review-batch-notice" role="status">{fixMessage(fixResult)}</p>
+      ) : (
+        <p className="muted review-answer-hint">
+          {result
+            ? "この結果は記録済みです。"
+            : "AIによる採点と講評は、1時間以内に学習ログへ届きます。"}
+        </p>
+      )}
+      {fixing && (
+        <QuestionFixPanel
+          knowledgeId={question.knowledge_id}
+          phase={result ? "graded" : "answered"}
+          busy={busy}
+          onCancel={() => setFixing(false)}
+          onSubmit={(edit, withdraw) => void submitFix(edit, withdraw)}
+        />
+      )}
+      {!fixing && (
+        <div className="quiz-question-actions">
+          {!withdrawn && (
+            <button className="text-button review-report" onClick={() => setFixing(true)} disabled={busy}>問いを直す</button>
+          )}
+          <span className="action-spacer" />
+          <button className="primary-button" onClick={onNext} autoFocus>次の問題へ →</button>
+        </div>
+      )}
       {/* 学習ログと同じ操作を、控えめなメニューにまとめて、ここでも済ませられる。 */}
       {item && (
         <div className="review-feedback-actions">

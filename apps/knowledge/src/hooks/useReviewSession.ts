@@ -1,14 +1,17 @@
 import { useCallback, useRef, useState } from "react";
-import { discardReviewQuestion, serveReviewQuestions, submitReviewAnswer } from "../lib/api";
-import type { QuizVerdict, ReviewAnswerResult, ReviewQuestion } from "../types";
+import { fixReviewQuestion, serveReviewQuestions, submitReviewAnswer } from "../lib/api";
+import type { QuestionFixResult, QuizVerdict, ReviewAnswerResult, ReviewQuestion, ReviewTargetEdit } from "../types";
 
 export type ReviewStage = "setup" | "loading" | "question" | "feedback" | "done";
 
-/** 1問ごとの結果。四択と無回答は回答時に記録済み、それ以外は採点待ち。 */
+/**
+ * 1問ごとの結果。四択と無回答は回答時に記録済み、それ以外は採点待ち。
+ * fixed は問いを直して、記録せずに作り直した問題（出題中に直したか、採点前の回答を取り消した）。
+ */
 export interface ReviewOutcome {
   id: number;
   knowledge_id: string;
-  status: "graded" | "answered" | "skipped" | "discarded";
+  status: "graded" | "answered" | "skipped" | "fixed";
   verdict: QuizVerdict | null;
 }
 
@@ -134,21 +137,60 @@ export function useReviewSession(onAnswered?: () => void | Promise<void>, knowle
     void advance();
   }, [advance, busy, current]);
 
-  const discardCurrent = useCallback(async () => {
-    if (!current || busy) return;
+  /** 作り直した問題を、この回の最後に足す。期限が来ていなければ次の復習で出る。 */
+  const appendQuestion = useCallback((question: ReviewQuestion | null) => {
+    if (!question || seen.current.has(question.id)) return;
+    setQuestions((list) => (list.some((item) => item.id === question.id) ? list : [...list, question]));
+  }, []);
+
+  /** 出題中の問いを直す。問題は取り下げ、作り直した問題をこの回の最後に足して次へ進む。 */
+  const fixCurrent = useCallback(async (edit: ReviewTargetEdit): Promise<QuestionFixResult | null> => {
+    if (!current || busy) return null;
     setBusy(true);
     setError(null);
     try {
-      await discardReviewQuestion(current.id);
+      const result = await fixReviewQuestion(current.id, { ...edit, withdraw: false });
       seen.current.add(current.id);
-      setOutcomes((list) => [...list, { id: current.id, knowledge_id: current.knowledge_id, status: "discarded", verdict: null }]);
-      await advance();
+      if (result.removal === "discarded") {
+        setOutcomes((list) => [...list, { id: current.id, knowledge_id: current.knowledge_id, status: "fixed", verdict: null }]);
+        appendQuestion(result.question);
+        await advance();
+      }
+      // 出題中に別の画面で回答されていたなど、取り下げられなかったときは今の問題に留まる。
+      return result;
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "問題を取り下げられませんでした。");
+      setError(caught instanceof Error ? caught.message : "問いを直せませんでした。");
+      return null;
     } finally {
       setBusy(false);
     }
-  }, [advance, busy, current]);
+  }, [advance, appendQuestion, busy, current]);
+
+  /**
+   * 答え合わせの画面で問いを直す。withdraw なら採点前の回答を記録せずに取り消し、
+   * 作り直した問題をこの回の最後に足す。答え合わせの画面には留まる。
+   */
+  const fixAnswered = useCallback(async (edit: ReviewTargetEdit, withdraw: boolean): Promise<QuestionFixResult | null> => {
+    if (!feedback || busy) return null;
+    const { question } = feedback;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await fixReviewQuestion(question.id, { ...edit, withdraw });
+      if (result.removal === "withdrawn") {
+        setOutcomes((list) => list.map((outcome) => (outcome.id === question.id
+          ? { ...outcome, status: "fixed", verdict: null }
+          : outcome)));
+        appendQuestion(result.question);
+      }
+      return result;
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "問いを直せませんでした。");
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }, [appendQuestion, busy, feedback]);
 
   const reset = useCallback(() => {
     runVersion.current++;
@@ -165,6 +207,6 @@ export function useReviewSession(onAnswered?: () => void | Promise<void>, knowle
 
   return {
     stage, current, outcomes, feedback, exhausted, busy, error,
-    start, answerCurrent, skipCurrent, discardCurrent, next: advance, stop: () => finish(false), reset,
+    start, answerCurrent, skipCurrent, fixCurrent, fixAnswered, next: advance, stop: () => finish(false), reset,
   };
 }

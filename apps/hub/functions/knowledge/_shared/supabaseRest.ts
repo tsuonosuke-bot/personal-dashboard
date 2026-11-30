@@ -172,7 +172,11 @@ export async function requestSupabaseRows(
 
 export type SupabaseFunctionResult =
   | { ok: true; data: unknown }
-  | { ok: false; response: Response };
+  /**
+   * upstreamStatus はDBが返したHTTPステータス（接続できなかったときは無し）。response は利用者向けの502。
+   * DB関数が PT404 / PT409 を投げると 404 / 409 になるので、呼び出し側で理由を見分けられる。
+   */
+  | { ok: false; response: Response; upstreamStatus?: number };
 
 /** Supabase RPC (`/rest/v1/rpc/:fn`) を呼び出す。戻り値の形はDB関数の戻り値型に依存する
  * （setof→配列、単一行→オブジェクト、スカラー→そのままの値）ため、呼び出し側で解釈する。 */
@@ -220,7 +224,7 @@ export async function requestSupabaseFunction(
 
     if (!response.ok) {
       console.error(`Supabase rpc ${name} request failed with status ${response.status}`);
-      return { ok: false, response: jsonResponse(
+      return { ok: false, upstreamStatus: response.status, response: jsonResponse(
         { error: "DBの処理に失敗しました。" },
         502,
       ) };

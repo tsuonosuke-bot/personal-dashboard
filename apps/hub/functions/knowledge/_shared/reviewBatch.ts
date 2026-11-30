@@ -23,11 +23,13 @@ import {
   generateQuestions,
   generationIssue,
   groupRecentNotes,
+  groupReviewTargets,
   isPickedItem,
   NOTES_PER_ITEM,
   shuffle,
   type PickedItem,
   type RecentNote,
+  type ReviewTargetInfo,
 } from "./questionGeneration.ts";
 import { AUTO_FORMAT, QUIZ_FORMATS, type QuizFormat } from "./quizValidation.ts";
 import { callRpc, firstRow, isRecord } from "./reviewQueue.ts";
@@ -238,6 +240,8 @@ function tallyNote(tally: RunTally): string | null {
 interface GenerationBatchPayload {
   candidates: GenerationCandidate[];
   notes: [string, RecentNote[]][];
+  /** 送信時の問う対象と指示。問う対象を導入する前に送ったバッチには無い。 */
+  targets?: [string, ReviewTargetInfo][];
 }
 
 function readGenerationPayload(value: unknown): GenerationBatchPayload | null {
@@ -245,16 +249,85 @@ function readGenerationPayload(value: unknown): GenerationBatchPayload | null {
   if (!value.candidates.every(isGenerationCandidate)) return null;
   const notesValid = value.notes.every((entry) => Array.isArray(entry) && entry.length === 2
     && typeof entry[0] === "string" && Array.isArray(entry[1]));
-  return notesValid ? { candidates: value.candidates, notes: value.notes as [string, RecentNote[]][] } : null;
+  if (!notesValid) return null;
+  const targets = value.targets === undefined ? [] : value.targets;
+  if (!Array.isArray(targets)) return null;
+  // 記録した形をそのまま信じず、DBの行と同じ検証を通して読み直す。
+  const targetRows = targets.flatMap((entry) => {
+    if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== "string" || !isRecord(entry[1])) return [];
+    const info = entry[1];
+    const pinned = isRecord(info.pinned) ? info.pinned : null;
+    return [{
+      knowledge_id: entry[0],
+      target: pinned?.target,
+      answer: pinned?.answer,
+      answer_kind: pinned?.answerKind,
+      target_source: pinned?.source,
+      instruction: info.instruction,
+    }];
+  });
+  return {
+    candidates: value.candidates,
+    notes: value.notes as [string, RecentNote[]][],
+    targets: [...groupReviewTargets(targetRows)],
+  };
 }
 
-/** 生成に必要な表を候補から作る。送信した回と回収した回で同じものになるよう、候補の記録だけから決める。 */
-function generationInputs(candidates: GenerationCandidate[], notesById: Map<string, RecentNote[]>) {
+/**
+ * 生成に必要な表を候補から作る。送信した回と回収した回で同じものになるよう、候補の記録だけから決める。
+ * 形式は、固定した問う対象の答えの種類に合わせる（対象がまだなければAIに選ばせる）。
+ */
+function generationInputs(
+  candidates: GenerationCandidate[],
+  notesById: Map<string, RecentNote[]>,
+  targetsById: Map<string, ReviewTargetInfo> = new Map(),
+) {
   return {
-    allowedById: new Map(candidates.map((item) => [item.id, allowedFormats(item, AUTO_FORMAT)])),
+    allowedById: new Map(candidates.map((item) => [
+      item.id,
+      allowedFormats(item, AUTO_FORMAT, targetsById.get(item.id)?.pinned?.answerKind ?? null),
+    ])),
     tagsById: new Map(candidates.map((item) => [item.id, item.tags])),
     notesById,
+    targetsById,
   };
+}
+
+/**
+ * 候補の問う対象と指示を読む。読めなければ（マイグレーション前など）対象なしで生成を続け、
+ * 理由を実行記録に残す。対象がなければAIが本文の核心を選ぶので、出題そのものは止めない。
+ */
+async function readReviewTargets(
+  env: BatchEnv,
+  ids: string[],
+  notes: string[],
+): Promise<Map<string, ReviewTargetInfo>> {
+  const read = await tryReadReviewTargets(env, ids);
+  if (read.ok) return read.value;
+  notes.push(`問う対象を読めなかったため、対象を固定せずに生成しました（${read.error}）。`);
+  return new Map();
+}
+
+async function tryReadReviewTargets(
+  env: BatchEnv,
+  ids: string[],
+): Promise<{ ok: true; value: Map<string, ReviewTargetInfo> } | { ok: false; error: string }> {
+  try {
+    const rows = await callRpc(env, "get_review_targets", { p_knowledge_ids: ids });
+    if (!Array.isArray(rows)) throw new Error("問う対象の応答形式が正しくありません。");
+    return { ok: true, value: groupReviewTargets(rows) };
+  } catch (error) {
+    console.error("Failed to read review targets", errorMessage(error));
+    return { ok: false, error: errorMessage(error) };
+  }
+}
+
+/** 送信時と今とで、問う対象と指示が同じか。 */
+function sameTargetInfo(a: ReviewTargetInfo | undefined, b: ReviewTargetInfo | undefined): boolean {
+  const key = (info: ReviewTargetInfo | undefined) => JSON.stringify(info
+    ? [info.pinned?.target ?? null, info.pinned?.answer ?? null, info.pinned?.answerKind ?? null, info.instruction]
+    : [null, null, null, null]);
+  return key(a) === key(b);
 }
 
 /**
@@ -329,14 +402,17 @@ export async function runGenerationBatch(
     const ids = candidates.map((item) => item.id);
     const notes = await callRpc(env, "get_recent_quiz_notes", { p_knowledge_ids: ids, p_per_item: NOTES_PER_ITEM });
     if (!Array.isArray(notes)) throw new Error("過去の復習記録の応答形式が正しくありません。");
-    const inputs = generationInputs(candidates, groupRecentNotes(notes));
+    const targets = await readReviewTargets(env, ids, tally.notes);
+    const inputs = generationInputs(candidates, groupRecentNotes(notes), targets);
 
     // 再学習中のカードは次の段階まで短い（最短10分）ので、定期実行でもバッチに回さずその場で作る。
     const batched = useBatchApi ? candidates.filter((item) => item.pool !== "R") : [];
     const immediate = useBatchApi ? candidates.filter((item) => item.pool === "R") : candidates;
     if (batched.length > 0) await submitGenerationBatch(env, batched, inputs, tally);
     if (immediate.length > 0) {
-      const generated = await generateQuestions(env, immediate, inputs.allowedById, inputs.tagsById, inputs.notesById);
+      const generated = await generateQuestions(
+        env, immediate, inputs.allowedById, inputs.tagsById, inputs.notesById, undefined, undefined, inputs.targetsById,
+      );
       if (generated.ok) {
         await storeGeneratedQuestions(env, immediate, inputs, generated, tally);
       } else {
@@ -359,6 +435,79 @@ export async function runGenerationBatch(
   }
 }
 
+/** 作り直した1問。出題（serve）と同じ形で、正解は含めない。 */
+export interface RegeneratedQuestion {
+  id: number;
+  knowledge_id: string;
+  format: QuizFormat;
+  question: string;
+  choices: string[] | null;
+  category: string;
+}
+
+export type RegenerationResult =
+  | { status: "added"; question: RegeneratedQuestion | null }
+  | { status: "skipped" | "failed"; note: string };
+
+/**
+ * 問いを直した直後に、そのカードの問題だけをその場で作り直す。期限・新規の枠・保留は見ない
+ * （出題はserveが期限どおりに行う）。条件を満たさなければ通常の生成と同じく1回作り直し、
+ * それでもだめなら保留にする。進行中の問題があるか結果待ちのバッチに入っていれば作らない。
+ */
+export async function regenerateKnowledgeQuestion(env: BatchEnv, knowledgeId: string): Promise<RegenerationResult> {
+  const picked = await callRpc(env, "pick_review_generation_item", { p_knowledge_id: knowledgeId });
+  if (!Array.isArray(picked)) throw new Error("作り直す対象の応答形式が正しくありません。");
+  const candidates = picked.filter(isGenerationCandidate);
+  if (candidates.length === 0) {
+    return { status: "skipped", note: "このカードの問題は別の生成で作られているところです。" };
+  }
+  const status = firstRow(await callRpc(env, "get_review_queue_status", {}));
+  if (status?.queue_full === true) {
+    return { status: "skipped", note: "出題待ちの問題が上限に達しているため、今は作り直しませんでした。" };
+  }
+  const notes = await callRpc(env, "get_recent_quiz_notes", { p_knowledge_ids: [knowledgeId], p_per_item: NOTES_PER_ITEM });
+  if (!Array.isArray(notes)) throw new Error("過去の復習記録の応答形式が正しくありません。");
+  const tally = newTally();
+  const targets = await readReviewTargets(env, [knowledgeId], tally.notes);
+  const inputs = generationInputs(candidates, groupRecentNotes(notes), targets);
+  const generated = await generateQuestions(
+    env, candidates, inputs.allowedById, inputs.tagsById, inputs.notesById, undefined, undefined, inputs.targetsById,
+  );
+  if (!generated.ok) return { status: "failed", note: `${generated.failure.stage}: ${generated.failure.reason}` };
+  await storeGeneratedQuestions(env, candidates, inputs, generated, tally);
+  if (tally.succeeded === 0) {
+    return { status: "failed", note: tally.notes.join("") || "問題を作り直せませんでした。" };
+  }
+  return { status: "added", question: await readReadyQuestion(env, knowledgeId) };
+}
+
+/** そのカードの出題待ちの問題を、serveと同じ形で読む。読めなければnull（次の復習で出る）。 */
+async function readReadyQuestion(env: BatchEnv, knowledgeId: string): Promise<RegeneratedQuestion | null> {
+  const result = await requestSupabaseRows(env, {
+    table: "review_queue",
+    params: new URLSearchParams({
+      select: "id,knowledge_id,format,question,choices,knowledge(category)",
+      knowledge_id: `eq.${knowledgeId}`,
+      status: "eq.ready",
+      limit: "1",
+    }),
+  });
+  if (!result.ok) return null;
+  const row = result.rows[0];
+  if (!isRecord(row) || typeof row.id !== "number" || typeof row.knowledge_id !== "string"
+    || typeof row.question !== "string" || typeof row.format !== "string"
+    || !(QUIZ_FORMATS as readonly string[]).includes(row.format)) return null;
+  const knowledge = isRecord(row.knowledge) ? row.knowledge : null;
+  return {
+    id: row.id,
+    knowledge_id: row.knowledge_id,
+    format: row.format as QuizFormat,
+    question: row.question,
+    choices: Array.isArray(row.choices) ? row.choices.filter((choice): choice is string => typeof choice === "string") : null,
+    category: typeof knowledge?.category === "string" ? knowledge.category : "",
+  };
+}
+
 /** 生成をバッチで依頼し、回収に要る候補と過去のメモを記録する。 */
 async function submitGenerationBatch(
   env: BatchEnv,
@@ -368,7 +517,9 @@ async function submitGenerationBatch(
 ): Promise<void> {
   const created = await createMessageBatch(env, [{
     customId: GENERATION_CUSTOM_ID,
-    options: buildGenerationRequest(candidates, inputs.allowedById, inputs.tagsById, inputs.notesById),
+    options: buildGenerationRequest(
+      candidates, inputs.allowedById, inputs.tagsById, inputs.notesById, undefined, inputs.targetsById,
+    ),
   }]);
   if (!created.ok) {
     tally.broken = true;
@@ -379,7 +530,11 @@ async function submitGenerationBatch(
     kind: "generate",
     knowledgeIds: candidates.map((item) => item.id),
     itemIds: [],
-    payload: { candidates, notes: [...inputs.notesById] } satisfies GenerationBatchPayload,
+    payload: {
+      candidates,
+      notes: [...inputs.notesById],
+      targets: [...inputs.targetsById],
+    } satisfies GenerationBatchPayload,
   });
   if (failure) {
     tally.broken = true;
@@ -411,9 +566,9 @@ async function collectGenerationBatch(
     return true;
   }
   const { candidates } = payload;
-  const inputs = generationInputs(candidates, new Map(payload.notes));
+  const inputs = generationInputs(candidates, new Map(payload.notes), new Map(payload.targets ?? []));
   const generated = await generateQuestions(
-    env, candidates, inputs.allowedById, inputs.tagsById, inputs.notesById, undefined, result,
+    env, candidates, inputs.allowedById, inputs.tagsById, inputs.notesById, undefined, result, inputs.targetsById,
   );
   if (!generated.ok) {
     // 回収した回の続きで、同じカードを新しいバッチとして依頼し直す。
@@ -426,7 +581,15 @@ async function collectGenerationBatch(
     return true;
   }
   // 送信から回収までにカードが編集・アーカイブされていれば、enqueue_review_questions が版の照合で入れない。
-  await storeGeneratedQuestions(env, candidates, inputs, generated, tally);
+  // 送信後に問う対象や指示を直したカードは、古い設定で作った問題を入れず、次の生成で作り直す。
+  let accepted = candidates;
+  const current = await tryReadReviewTargets(env, candidates.map((item) => item.id));
+  if (current.ok) {
+    accepted = candidates.filter((item) => sameTargetInfo(inputs.targetsById.get(item.id), current.value.get(item.id)));
+    const changed = candidates.length - accepted.length;
+    if (changed > 0) tally.notes.push(`${changed}件は送信後に出題設定が変わったため、取り込まずに作り直します。`);
+  }
+  if (accepted.length > 0) await storeGeneratedQuestions(env, accepted, inputs, generated, tally);
   await finishAiBatch(env, batch.id, "collected", null);
   return true;
 }
@@ -442,9 +605,10 @@ async function storeGeneratedQuestions(
   generated: Extract<Awaited<ReturnType<typeof generateQuestions>>, { ok: true }>,
   tally: RunTally,
 ): Promise<void> {
-  const { allowedById, tagsById, notesById } = inputs;
-  const first = collectQuestions(candidates, generated);
+  const { allowedById, tagsById, notesById, targetsById } = inputs;
+  const first = collectQuestions(candidates, generated, targetsById);
   const items = first.items;
+  const proposals = first.targets;
   let rejected = first.rejected;
   let regenerated = 0;
   let retryFailure: string | null = null;
@@ -452,10 +616,13 @@ async function storeGeneratedQuestions(
   if (rejected.size > 0) {
     const retryItems = candidates.filter((item) => rejected.has(item.id));
     const previousById = new Map([...rejected].map(([id, value]) => [id, { question: value.question, problem: value.reason }]));
-    const retried = await generateQuestions(env, retryItems, allowedById, tagsById, notesById, previousById);
+    const retried = await generateQuestions(
+      env, retryItems, allowedById, tagsById, notesById, previousById, undefined, targetsById,
+    );
     if (retried.ok) {
-      const second = collectQuestions(retryItems, retried);
+      const second = collectQuestions(retryItems, retried, targetsById);
       items.push(...second.items);
+      proposals.push(...second.targets);
       regenerated = second.items.length;
       rejected = second.rejected;
     } else {
@@ -466,6 +633,16 @@ async function storeGeneratedQuestions(
   const added = items.length > 0
     ? Number(await callRpc(env, "enqueue_review_questions", { p_items: items }))
     : 0;
+  // 採用した問題が問うた対象を、次回から問う対象として固定する。保存に失敗しても問題は使える。
+  let targetFailure: string | null = null;
+  if (proposals.length > 0) {
+    try {
+      await callRpc(env, "save_review_targets", { p_items: proposals });
+    } catch (error) {
+      targetFailure = errorMessage(error);
+      console.error("Failed to save review targets", targetFailure);
+    }
+  }
   // 作り直しても条件を満たさなかったカードは、時間を置くまで生成の対象から外す。
   let holdFailure: string | null = null;
   if (rejected.size > 0) {
@@ -489,6 +666,7 @@ async function storeGeneratedQuestions(
   const messages = [
     regenerated > 0 ? `${regenerated}件は作り直して採用しました。` : null,
     retryFailure ? `作り直しのAI呼び出しに失敗しました（${retryFailure}）。` : null,
+    targetFailure ? `問う対象を保存できませんでした（${targetFailure}）。次の生成で改めて決めます。` : null,
     failed > 0
       ? holdFailure
         ? `${failed}件は作り直しても条件を満たさず、保留の記録にも失敗したため、次のバッチでまた作り直します（例: ${firstIssue}）。`
@@ -514,16 +692,40 @@ interface QueueItem {
   expected_answer: string | null;
 }
 
-/** 生成結果を、キューに入れる問題と、条件を満たさなかった項目（理由とAIの問題文）に分ける。 */
+/** save_review_targets へ渡す1件。target は固定する対象がまだない項目だけに付ける。 */
+interface TargetProposal {
+  knowledge_id: string;
+  content_version: number;
+  target: string | null;
+  answer: string | null;
+  answer_kind: string | null;
+  compound: boolean | null;
+  /** その対象を問うた問題文。キューに実際に入った問題と一致するときだけ対象を固定する。 */
+  question: string;
+}
+
+/**
+ * 生成結果を、キューに入れる問題と、条件を満たさなかった項目（理由とAIの問題文）に分ける。
+ * 採用した問題についてAIが返した問う対象（固定済みの項目は複数の事実を含むかの判定だけ）も集める。
+ */
 function collectQuestions(
   candidates: GenerationCandidate[],
   generated: Extract<Awaited<ReturnType<typeof generateQuestions>>, { ok: true }>,
-): { items: QueueItem[]; rejected: Map<string, { reason: string; question: string | null }> } {
+  targetsById: Map<string, ReviewTargetInfo>,
+): {
+  items: QueueItem[];
+  rejected: Map<string, { reason: string; question: string | null }>;
+  targets: TargetProposal[];
+} {
   const items: QueueItem[] = [];
+  const targets: TargetProposal[] = [];
   const rejected = new Map<string, { reason: string; question: string | null }>();
   for (const item of candidates) {
     const question = generated.byId.get(item.id);
-    const issue = generationIssue(item, question, generated.issueById.get(item.id));
+    const pinned = targetsById.get(item.id)?.pinned ?? null;
+    const proposed = question?.proposedTarget ?? null;
+    const targetAnswer = pinned?.answer ?? proposed?.answer ?? null;
+    const issue = generationIssue(item, question, generated.issueById.get(item.id), targetAnswer);
     if (issue || !question) {
       rejected.set(item.id, {
         reason: issue ?? "問題を確認できませんでした。",
@@ -542,8 +744,19 @@ function collectQuestions(
       prepared_explanation: question.explanation,
       expected_answer: question.expectedAnswer,
     });
+    if (proposed && (proposed.compound !== null || (!pinned && proposed.target))) {
+      targets.push({
+        knowledge_id: item.id,
+        content_version: item.content_version,
+        target: pinned ? null : proposed.target,
+        answer: pinned ? null : proposed.answer,
+        answer_kind: pinned ? null : proposed.answerKind,
+        compound: proposed.compound,
+        question: question.question,
+      });
+    }
   }
-  return { items, rejected };
+  return { items, rejected, targets };
 }
 
 /**

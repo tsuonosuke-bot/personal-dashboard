@@ -1,6 +1,6 @@
 /** Acquire and parse AI question results; model and prompt exports remain compatible. */
 import { type AnthropicEnv, type AnthropicToolCallResult, callAnthropicTool } from "./anthropicClient.ts";
-import { type PickedItem, type RecentNote, type PreviousAttempt, type GeneratedQuestion, type GenerationFailure, type QuestionToolInput, normalizeChoiceSet, MAX_PREPARED_EXPLANATION_CHARS } from "./questionGenerationModel.ts";
+import { type PickedItem, type RecentNote, type PreviousAttempt, type GeneratedQuestion, type GenerationFailure, type QuestionToolInput, type ReviewTargetInfo, normalizeChoiceSet, readProposedTarget, MAX_PREPARED_EXPLANATION_CHARS } from "./questionGenerationModel.ts";
 import { type QuizFormat, MAX_QUESTION_CHARS } from "./quizValidation.ts";
 import { buildGenerationRequest } from "./questionGenerationPrompt.ts";
 
@@ -35,6 +35,7 @@ function extractQuestionArray(
  * AIを呼んで問題文と（四択なら）選択肢を取り出す。選択肢の妥当性チェックは呼び出し側で行う。
  * previousById を渡すと、前回の問題文と不採用の理由を添えて作り直させる。
  * prefetched を渡すと（バッチで受け取った結果）、1回目はAIを呼ばずにそれを使う。
+ * targetsById はナレッジごとに固定した問う対象と、学習者の出題の指示。
  */
 export async function generateQuestions(
   env: AnthropicEnv,
@@ -44,6 +45,7 @@ export async function generateQuestions(
   notesById: Map<string, RecentNote[]>,
   previousById?: Map<string, PreviousAttempt>,
   prefetched?: AnthropicToolCallResult,
+  targetsById: Map<string, ReviewTargetInfo> = new Map(),
 ): Promise<
   | {
     ok: true;
@@ -56,7 +58,7 @@ export async function generateQuestions(
 > {
   let questions: unknown[] | null = null;
   let lastShape = "";
-  const request = buildGenerationRequest(items, allowedById, tagsById, notesById, previousById);
+  const request = buildGenerationRequest(items, allowedById, tagsById, notesById, previousById, targetsById);
   // 大きな入れ子配列ではツール入力が崩れることがあるため、形が不正なら1回だけ生成し直す。
   for (let attempt = 0; attempt < 2 && questions === null; attempt += 1) {
     const generated = attempt === 0 && prefetched ? prefetched : await callAnthropicTool(env, request);
@@ -152,6 +154,7 @@ export async function generateQuestions(
         : typeof expected_answer === "string" && expected_answer.trim()
           ? expected_answer.trim().slice(0, MAX_PREPARED_EXPLANATION_CHARS)
           : null,
+      proposedTarget: readProposedTarget(entry as unknown as Record<string, unknown>),
     });
     issueById.delete(id);
   }
@@ -163,6 +166,6 @@ export async function generateQuestions(
   return { ok: true, byId, issueById, questionTextById };
 }
 
-export { type GenerationFailure, type RecentNote, groupRecentNotes, NOTES_PER_ITEM, type QuestionFocus, questionFocus, CHOICE_COUNT, type GeneratedQuestion, requestedWordCount, englishTitleWordCount, hasConsistentWordCount, questionRevealsTitle, QUESTION_CHAR_LIMITS, readabilityIssue, asksMultipleAnswers, type PickedItem, isPickedItem, allowedFormats, shuffle, type PreviousAttempt, generationIssue } from "./questionGenerationModel.ts";
+export { type GenerationFailure, type RecentNote, groupRecentNotes, NOTES_PER_ITEM, type AnswerKind, type ReviewTarget, type ReviewTargetInfo, type ProposedTarget, groupReviewTargets, TARGET_LIMITS, CHOICE_COUNT, type GeneratedQuestion, requestedWordCount, englishTitleWordCount, hasConsistentWordCount, questionRevealsTitle, QUESTION_CHAR_LIMITS, readabilityIssue, asksMultipleAnswers, type PickedItem, isPickedItem, allowedFormats, shuffle, type PreviousAttempt, generationIssue } from "./questionGenerationModel.ts";
 
 export { buildGenerationRequest } from "./questionGenerationPrompt.ts";

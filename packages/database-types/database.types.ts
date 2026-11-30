@@ -1809,6 +1809,59 @@ export type Database = {
           },
         ]
       }
+      review_targets: {
+        Row: {
+          answer: string | null
+          answer_kind: string | null
+          compound: boolean | null
+          compound_content_key: string | null
+          instruction: string | null
+          instruction_updated_at: string | null
+          knowledge_id: string
+          split_decision: string | null
+          target: string | null
+          target_content_key: string | null
+          target_source: string | null
+          updated_at: string
+        }
+        Insert: {
+          answer?: string | null
+          answer_kind?: string | null
+          compound?: boolean | null
+          compound_content_key?: string | null
+          instruction?: string | null
+          instruction_updated_at?: string | null
+          knowledge_id: string
+          split_decision?: string | null
+          target?: string | null
+          target_content_key?: string | null
+          target_source?: string | null
+          updated_at?: string
+        }
+        Update: {
+          answer?: string | null
+          answer_kind?: string | null
+          compound?: boolean | null
+          compound_content_key?: string | null
+          instruction?: string | null
+          instruction_updated_at?: string | null
+          knowledge_id?: string
+          split_decision?: string | null
+          target?: string | null
+          target_content_key?: string | null
+          target_source?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "review_targets_knowledge_id_fkey"
+            columns: ["knowledge_id"]
+            isOneToOne: true
+            referencedRelation: "knowledge"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       scheduled_action_schedule_history: {
         Row: {
           changed_at: string
@@ -3428,6 +3481,17 @@ export type Database = {
           waiting_grading: number
         }[]
       }
+      get_review_targets: {
+        Args: { p_knowledge_ids: string[] }
+        Returns: {
+          answer: string
+          answer_kind: string
+          instruction: string
+          knowledge_id: string
+          target: string
+          target_source: string
+        }[]
+      }
       get_scheduled_action_counts: { Args: never; Returns: Json }
       get_semantic_index_status: {
         Args: { p_model: string }
@@ -3483,6 +3547,10 @@ export type Database = {
         Returns: undefined
       }
       jst_today: { Args: never; Returns: string }
+      knowledge_content_key: {
+        Args: { p_knowledge: Database["public"]["Tables"]["knowledge"]["Row"] }
+        Returns: string
+      }
       learning_log_matches: {
         Args: {
           p_category?: string
@@ -3693,6 +3761,22 @@ export type Database = {
           p_lookahead_minutes: number
           p_relearning_only: boolean
         }
+        Returns: {
+          category: string
+          content_version: number
+          explanation: string
+          id: string
+          mastery: string
+          pool: string
+          relearning_stage: string
+          stability_hours: number
+          tags: string[]
+          times_asked: number
+          title: string
+        }[]
+      }
+      pick_review_generation_item: {
+        Args: { p_knowledge_id: string }
         Returns: {
           category: string
           content_version: number
@@ -4077,6 +4161,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      save_review_targets: { Args: { p_items: Json }; Returns: number }
       save_semantic_embeddings: {
         Args: { p_items: Json; p_model: string }
         Returns: number
@@ -4173,6 +4258,37 @@ export type Database = {
           to: "recurring_expenses"
           isOneToOne: false
           isSetofReturn: true
+        }
+      }
+      set_review_target: {
+        Args: {
+          p_answer: string
+          p_answer_kind: string
+          p_instruction: string
+          p_knowledge_id: string
+          p_replace_instruction: boolean
+          p_target: string
+          p_target_action: string
+        }
+        Returns: {
+          answer: string | null
+          answer_kind: string | null
+          compound: boolean | null
+          compound_content_key: string | null
+          instruction: string | null
+          instruction_updated_at: string | null
+          knowledge_id: string
+          split_decision: string | null
+          target: string | null
+          target_content_key: string | null
+          target_source: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "review_targets"
+          isOneToOne: true
+          isSetofReturn: false
         }
       }
       sf6_delete_sequence: { Args: { p_id: number }; Returns: number }
@@ -4348,6 +4464,7 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      withdraw_review_answer: { Args: { p_item_id: number }; Returns: string }
     }
     Enums: {
       [_ in never]: never
