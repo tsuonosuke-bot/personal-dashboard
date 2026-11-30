@@ -129,7 +129,8 @@ export async function loadHubPart(env: HubEnv, part: HubPart, now = new Date(), 
   return pickHubPart(await loadHubSources(env, now, { ...options, part }), part, skippedHubSources(options.hidden ?? []));
 }
 
-function pickHubPart(result: HubResult, part: HubPart, skipped: readonly SkippableSource[]) {
+/** 全体の結果から1つのまとまりの応答を切り出す。開発用モック（dev/mockApi.ts）もこれを使い、応答の形をサーバーとそろえる。 */
+export function pickHubPart(result: HubResult, part: HubPart, skipped: readonly SkippableSource[] = []) {
   const sources: readonly string[] = HUB_PARTS[part];
   const availability = Object.fromEntries(Object.entries(result.availability).filter(([name]) => sources.includes(name)));
   const partSkipped = skipped.filter((name) => sources.includes(name));

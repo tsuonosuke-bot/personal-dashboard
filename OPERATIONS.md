@@ -6,8 +6,11 @@
 
 ## 新機能・修正
 
-1. Issueの目的・完了条件と影響するアプリを確認する。未コミット変更や並行作業が
-   あれば隔離する。Knowledgeの変更を含むブランチは `claude/*` とする。
+1. Issueの目的・完了条件と影響するアプリを確認する。共有チェックアウトは複数の
+   セッションが使うので、ブランチを切り替えずに `scripts/worktree.sh new <名前>` で
+   worktreeを作る（`claude/<名前>` を origin/main から切り、`npm ci` まで行う）。
+   積み上げPRは `scripts/worktree.sh stack <名前> <親ブランチ>`。終わったら `remove`。
+   Knowledgeの変更を含むブランチは `claude/*` とする。
 2. データ契約と認証の共有部分は `packages/dashboard-auth` に集約する。
    DBスキーマ由来の型は `packages/database-types/database.types.ts` を参照する。
    正本のアプリは `apps/hub`・`apps/knowledge`・`apps/finance`。
@@ -16,7 +19,9 @@
 4. ルートで `npm ci`、`npm run lint`、`npm run typecheck`、`npm test`、
    `npm run theme:check`、`npm run build`、`npm run build:functions` を確認する。
    Functionsはフロントのビルドとは別に3アプリをバンドルする。
-   UI変更はPC幅とスマートフォン幅で関連操作を確認する。
+   UI変更はPC幅とスマートフォン幅で関連操作を確認する。Hubの画面は
+   `npm run dev:mock -w apps/hub`（`.claude/launch.json` の `hub-mock`）で、本番ログインなしに
+   見本データで確かめられる。遅延・失敗の再現は [Hub README](apps/hub/README.md#モックで画面確認)。
 5. CSSはライト側だけ編集し、対象アプリの `npm run theme -w apps/<app>` で
    ダーク側を生成する。`*.dark.css` は直接編集しない。
    Hubのブラウザ型検査は `apps/hub/tsconfig.client.json` の対象を段階的に増やす。
@@ -26,6 +31,21 @@
 7. push・PR・merge・本番適用・Issueクローズは依頼で認められた範囲を守る。
    ローカル検証、CI、Preview、本番の通常URL/API確認は別々に記録する。
    共通パッケージ変更時は3アプリのPages反映も個別に確認する。
+
+## マージ・積み上げPR
+
+- マージはスクワッシュ（`gh pr merge <番号> --squash --delete-branch`）で統一する。mainの履歴は1PR1コミット。
+- マージ前にCI（`check`・`functions-build (hub)`・`Cloudflare Pages:` 各アプリ）が通っていることを確かめる。
+- 積み上げPR（B が A のブランチを base にする）は、A をスクワッシュすると B の base にあった A のコミットが
+  mainに無くなる。A のマージ後に次の順で載せ直す。
+  1. `git fetch origin main <Aのブランチ> <Bのブランチ>`
+  2. Bのworktreeで `git rebase --onto origin/main origin/<Aのブランチ> HEAD`
+  3. 載せ直し前後の差が「A以外にmainへ入った変更」だけかを `git diff --stat <前のHEAD> HEAD` で確かめ、
+     関連テストを通す
+  4. `git push --force-with-lease=<Bのブランチ>:<前のHEAD> origin HEAD:<Bのブランチ>`
+  5. `gh pr edit <Bの番号> --base main` のあとで A のブランチを消す
+     （先に消すとGitHubがBを自動で付け替え、差分にAのコミットが残る）
+  6. CIを待ってから B をマージする
 
 ## マイグレーション
 

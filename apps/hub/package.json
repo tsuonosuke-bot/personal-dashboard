@@ -6,6 +6,7 @@
   "description": "Personal Hub for Compass, finance, and knowledge dashboards.",
   "scripts": {
     "dev": "vite",
+    "dev:mock": "vite --config vite.mock.config.ts",
     "build": "vite build",
     "build:pages": "vite build && npm run build -w knowledge-dashboard -- --outDir ../hub/dist/knowledge --emptyOutDir && npm run build -w financial-dashboard -- --outDir ../hub/dist/finance --emptyOutDir",
     "dev:pages": "npm run build && wrangler pages dev dist --port 4183",
