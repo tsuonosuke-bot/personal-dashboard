@@ -29,6 +29,42 @@ export const HUB_SOURCE_SECTIONS = {
 } as const satisfies Record<string, readonly HomeSection[]>;
 type SkippableSource = keyof typeof HUB_SOURCE_SECTIONS;
 
+/**
+ * ホームが別々に読む取得元のまとまり（#334）。画面はまとまりごとに /api/hub?part= を並べて読み、
+ * 届いたまとまりの欄から描く。遅い取得元（家計簿・ナレッジ）がFocusやInboxを待たせない。
+ */
+export const HUB_PARTS = {
+  local: ["inbox", "wants", "focus", "projects", "writing", "databaseUsage"],
+  finance: ["expenses"],
+  knowledge: ["knowledge", "knowledgeStatus"],
+  journal: ["journal", "journalTrend"],
+} as const;
+export type HubPart = keyof typeof HUB_PARTS;
+type HubSourceName = (typeof HUB_PARTS)[HubPart][number];
+
+export function isHubPart(value: unknown): value is HubPart {
+  return typeof value === "string" && Object.hasOwn(HUB_PARTS, value);
+}
+
+type HubResult = ReturnType<typeof normalizeHub>;
+type HubSummary = HubResult["summary"];
+
+/** まとまりごとに返す件数。全体の応答の summary のキーを重ならずに分ける（テストで全キーを覆うことを確かめる）。 */
+export const HUB_PART_SUMMARY = {
+  local: ["pendingInbox", "activeWants", "untriagedWants", "activeProjects", "writingIdeas", "activeFocus", "databaseAlert", "activeHabits", "completedHabitsToday", "remainingHabitsToday"],
+  finance: ["currentMonthSpend", "previousMonthSpend", "previousMonthToDateSpend", "unclassifiedExpenses"],
+  knowledge: ["dueKnowledge", "weakKnowledge", "knowledgeAnsweredToday", "knowledgeAnsweredOn", "reviewReadyDue", "reviewWaitingGrading", "reviewGradingErrors", "reviewUnconfirmed", "reviewGenerationHeld", "reviewBatchAlerts"],
+  journal: [],
+} as const satisfies Record<HubPart, readonly (keyof HubSummary)[]>;
+
+/** まとまりごとに返す一覧。 */
+export const HUB_PART_LISTS = {
+  local: ["inbox", "focus"],
+  finance: ["recentExpenses"],
+  knowledge: ["knowledge"],
+  journal: ["journalMoments", "journalTrend"],
+} as const satisfies Record<HubPart, readonly (keyof HubResult)[]>;
+
 export function skippedHubSources(hidden: readonly HomeSection[]): SkippableSource[] {
   return (Object.keys(HUB_SOURCE_SECTIONS) as SkippableSource[])
     .filter((source) => HUB_SOURCE_SECTIONS[source].every((section) => hidden.includes(section)));
@@ -85,16 +121,48 @@ export function hubCounts(sources: {
 }
 
 export async function loadHub(env: HubEnv, now = new Date(), options: { sourceTimeoutMs?: number; hidden?: readonly HomeSection[] } = {}) {
+  return loadHubSources(env, now, options);
+}
+
+/** まとまり1つ分の応答。そのまとまりの取得元だけを読み、そのまとまりが持つ件数・一覧だけを返す。 */
+export async function loadHubPart(env: HubEnv, part: HubPart, now = new Date(), options: { sourceTimeoutMs?: number; hidden?: readonly HomeSection[] } = {}) {
+  return pickHubPart(await loadHubSources(env, now, { ...options, part }), part, skippedHubSources(options.hidden ?? []));
+}
+
+function pickHubPart(result: HubResult, part: HubPart, skipped: readonly SkippableSource[]) {
+  const sources: readonly string[] = HUB_PARTS[part];
+  const availability = Object.fromEntries(Object.entries(result.availability).filter(([name]) => sources.includes(name)));
+  const partSkipped = skipped.filter((name) => sources.includes(name));
+  const unavailable = Object.entries(availability).filter(([name, available]) => !available && !partSkipped.includes(name as SkippableSource)).map(([name]) => name);
+  const summary = Object.fromEntries(HUB_PART_SUMMARY[part].map((key) => [key, result.summary[key]]));
+  const lists = Object.fromEntries(HUB_PART_LISTS[part].map((key) => [key, result[key]]));
+  return {
+    part,
+    app: result.app,
+    source: { system: result.source.system, state: unavailable.length ? "partial" : "live", fetchedAt: result.source.fetchedAt, unavailable, ...(partSkipped.length ? { skipped: partSkipped } : {}) },
+    availability,
+    navigation: result.navigation,
+    summary,
+    ...lists,
+  };
+}
+
+async function loadHubSources(env: HubEnv, now: Date, options: { sourceTimeoutMs?: number; hidden?: readonly HomeSection[]; part?: HubPart }) {
   const financialUrl = externalDashboardBase(env.NAV_FINANCIAL_URL);
   const knowledgeUrl = externalDashboardBase(env.NAV_KNOWLEDGE_URL);
   // DB容量は失敗してもnullで返るので、「すべての取得元が失敗したら503」の判定（results）には入れない。
   const today = new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const timeout = Math.max(1, Math.min(6_000, options.sourceTimeoutMs ?? 6_000));
-  const databaseUsage = sourceDeadline(loadDatabaseUsage(env), timeout).catch(() => null);
+  const part = options.part;
+  /** 頼まれたまとまりの外の取得元は読まない（まとまりを指定しなければ全部読む）。 */
+  const outside = (source: HubSourceName) => part !== undefined && !(HUB_PARTS[part] as readonly string[]).includes(source);
+  const databaseUsage = outside("databaseUsage") ? Promise.resolve(null) : sourceDeadline(loadDatabaseUsage(env), timeout).catch(() => null);
   const skipped = skippedHubSources(options.hidden ?? []);
   /** 非表示の欄だけが使う取得元は読まずに失敗扱いにする。どの取得元も期限つき。 */
-  const read = <T>(source: SkippableSource | null, work: () => Promise<T>): Promise<T> =>
-    sourceDeadline(source && skipped.includes(source) ? Promise.reject(new HubError("HUB_SOURCE_SKIPPED", `${source} is hidden.`)) : work(), timeout);
+  const read = <T>(source: HubSourceName, work: () => Promise<T>): Promise<T> => {
+    if (outside(source)) return Promise.reject(new HubError("HUB_SOURCE_NOT_REQUESTED", `${source} is in another part.`));
+    return sourceDeadline(skipped.includes(source as SkippableSource) ? Promise.reject(new HubError("HUB_SOURCE_SKIPPED", `${source} is hidden.`)) : work(), timeout);
+  };
   // Habitsは廃止した（#363）ので読まない。
   const [inbox, wants, focus, projects, writing, expenses, knowledge, knowledgeStatus, journal, journalTrend] = await Promise.allSettled([
     read("inbox", () => fetchLocalHubSummary(env, "inbox", today)),
@@ -104,7 +172,7 @@ export async function loadHub(env: HubEnv, now = new Date(), options: { sourceTi
     read("writing", () => fetchLocalHubSummary(env, "writing", today)),
     read("expenses", () => fetchDashboardJson(env, "finance", financialUrl, `/api/hub-summary?today=${today}`).then((value) => validRemoteSummary<FinanceHubSummary>(value, ["currentMonthSpend", "previousMonthSpend"], "recentExpenses"))),
     read("knowledge", () => fetchDashboardJson(env, "knowledge", knowledgeUrl, `/api/hub-summary?today=${today}`).then((value) => validRemoteSummary<KnowledgeHubSummary>(value, ["dueCount", "weakCount"], "items"))),
-    read(null, () => fetchDashboardJson(env, "knowledge", knowledgeUrl, "/api/status")),
+    read("knowledgeStatus", () => fetchDashboardJson(env, "knowledge", knowledgeUrl, "/api/status")),
     read("journal", () => loadJournalMoments(env, now)),
     read("journalTrend", () => loadJournalTrend(env, now)),
   ]);
@@ -120,8 +188,8 @@ export async function loadHub(env: HubEnv, now = new Date(), options: { sourceTi
     journal: journal.status === "fulfilled",
     journalTrend: journalTrend.status === "fulfilled",
   };
-  // 非表示で読まなかった取得元は失敗に数えない。
-  const loaded = Object.entries(results).filter(([name]) => !skipped.includes(name as SkippableSource));
+  // 非表示で読まなかった取得元と、ほかのまとまりの取得元は失敗に数えない。
+  const loaded = Object.entries(results).filter(([name]) => !skipped.includes(name as SkippableSource) && !outside(name as HubSourceName));
   for (const [name, result] of loaded) {
     if (result.status === "rejected") {
       const code = result.reason instanceof HubError ? result.reason.code : "UNKNOWN";
@@ -129,7 +197,8 @@ export async function loadHub(env: HubEnv, now = new Date(), options: { sourceTi
     }
   }
   const rejected = loaded.filter(([, result]) => result.status === "rejected") as Array<[string, PromiseRejectedResult]>;
-  if (rejected.length === loaded.length) throw rejected[0][1].reason;
+  // 読んだ取得元がすべて失敗したら全体を失敗にする。まとまりの欄がすべて非表示なら、何も読まずに空で返す。
+  if (loaded.length && rejected.length === loaded.length) throw rejected[0][1].reason;
   const knowledgeValue = valueOf(knowledge);
   const statusValue = valueOf(knowledgeStatus);
   const result = normalizeHub({

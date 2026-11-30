@@ -45,7 +45,7 @@ test("Hub keeps navigation and summary compact without a greeting hero", async (
   assert.match(html, /id="journalList"/);
   assert.match(html, /id="journalTrend"/);
   assert.match(html, /過去のJournal/);
-  assert.match(script, /renderInbox\(payload\.inbox \|\| \[\], availability\.inbox\)/);
+  assert.match(script, /renderInbox\(lists\.inbox \|\| \[\], availability\.inbox\)/);
   assert.match(script, /labeledCount\("進行中", summary\.activeProjects\)/);
   assert.match(script, /labeledCount\("アイデア", summary\.writingIdeas\)/);
   assert.match(script, /Inboxを取得できませんでした/);
@@ -56,7 +56,7 @@ test("Hub keeps navigation and summary compact without a greeting hero", async (
   assert.match(script, /escapeHtml\(item\.url \|\| "\/compass\/\?view=inbox"\)/);
   // Focus欄と管理ダイアログは home-focus.js に分けた（#344）。
   assert.match(script, /import \{ createFocusPanel \} from "\.\/home-focus\.js"/);
-  assert.match(script, /focusPanel\.render\(payload\.focus \|\| \[\], availability\.focus\)/);
+  assert.match(script, /focusPanel\.render\(lists\.focus \|\| \[\], availability\.focus\)/);
   // Knowledgeは問題キューのすぐ解ける問題数を出し、あればそのまま復習を始める。
   assert.match(script, /els\.knowledgeLink\.href = activity\.startReview \? navigation\.knowledgeReview : navigation\.knowledge/);
   assert.match(script, /els\.knowledgeMeta\.textContent = activity\.label/);
@@ -64,19 +64,19 @@ test("Hub keeps navigation and summary compact without a greeting hero", async (
   assert.match(script, /`未確認 \$\{formatCount\(summary\.reviewUnconfirmed\)\}`/);
   assert.match(script, /`すぐ解ける \$\{readyDue\}問`/);
   assert.match(script, /import \{ createTodayPanel \} from "\.\/today-panel\.js"/);
-  assert.match(script, /today\.setNavigation\(payload\.navigation\)/);
+  assert.match(script, /today\.setNavigation\(navigation\)/);
   assert.doesNotMatch(script, /completedKnowledgeToday|todayKnowledgeTotal|overdueKnowledge|remainingKnowledgeToday/);
   assert.match(focusScript, /fetch\("\/api\/focus"/);
   assert.match(focusScript, /"X-Dashboard-Action": action/);
   assert.match(focusScript, /focus-update/);
   assert.match(focusScript, /focus-reorder/);
   assert.match(focusScript, /表示から外す/);
-  assert.match(script, /renderJournal\(payload\.journalMoments, availability\.journal\)/);
-  assert.match(script, /renderJournalTrend\(payload\.journalTrend, availability\.journalTrend !== false\)/);
+  assert.match(script, /renderJournal\(lists\.journalMoments, availability\.journal\)/);
+  assert.match(script, /renderJournalTrend\(lists\.journalTrend, availability\.journalTrend !== false\)/);
   assert.match(script, /target="_blank" rel="noopener noreferrer"/);
   assert.doesNotMatch(script, /reviewStartLink|spendMetricLink|spendComparison|els\.currentMonthSpend|els\.pendingInbox|untriagedMetricLink|oldestUntriaged|renderWants/);
   assert.match(script, /一部取得不可/);
-  assert.match(script, /renderExpenses\(payload\.recentExpenses, availability\.expenses\)/);
+  assert.match(script, /renderExpenses\(lists\.recentExpenses \|\| \[\], availability\.expenses\)/);
   assert.doesNotMatch(`${html}\n${script}\n${focusScript}`, /再訪日|再訪期限/);
 });
 
