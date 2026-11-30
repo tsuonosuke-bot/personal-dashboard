@@ -1,5 +1,5 @@
 /** Hub orchestration: independent sources may fail without discarding successful sections. */
-import { type HubEnv, type InboxRow, type ExpenseRow, type KnowledgeRow, type KnowledgeReviewStatus, type HubAvailability, HubError, normalizeHub, emptyJournalMoments, normalizeJournalTrend } from "./hubModel.ts";
+import { type HubEnv, type InboxRow, type ExpenseRow, type KnowledgeRow, type KnowledgeReviewStatus, type HubAvailability, type HubCounts, HubError, normalizeHub } from "./hubModel.ts";
 import { externalDashboardBase } from "./dashboardInternal.ts";
 import { loadDatabaseUsage } from "./databaseUsage.ts";
 import {
@@ -8,6 +8,7 @@ import {
   fetchDashboardJson,
   loadJournalMoments,
   loadJournalTrend,
+  type LocalHubSummary,
 } from "./hubSources.ts";
 import { readReviewBatches } from "./reviewBatches.ts";
 import { type FocusRow } from "./focus.ts";
@@ -44,6 +45,45 @@ function validRemoteSummary<T>(value: unknown, counts: string[], array: string):
   return value as T;
 }
 
+type Settled<T> = PromiseSettledResult<T>;
+const valueOf = <T>(result: Settled<T>): T | undefined => (result.status === "fulfilled" ? result.value : undefined);
+const finiteNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+const countValue = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+/** 取得できた取得元の集計から、ホームの件数を一度で組み立てる。取得できなかった取得元の件数は入れない。 */
+export function hubCounts(sources: {
+  inbox?: LocalHubSummary;
+  wants?: LocalHubSummary;
+  projects?: LocalHubSummary;
+  writing?: LocalHubSummary;
+  expenses?: FinanceHubSummary;
+  knowledge?: KnowledgeHubSummary;
+}, today: string): Partial<HubCounts> {
+  const { inbox, wants, projects, writing, expenses, knowledge } = sources;
+  const counts: Partial<HubCounts> = {};
+  if (inbox) counts.pendingInbox = inbox.pendingInbox!;
+  if (wants) { counts.activeWants = wants.activeWants!; counts.untriagedWants = wants.untriagedWants!; }
+  if (projects) counts.activeProjects = projects.activeProjects!;
+  if (writing) counts.writingIdeas = writing.writingIdeas!;
+  if (expenses) {
+    counts.currentMonthSpend = expenses.currentMonthSpend;
+    counts.previousMonthSpend = expenses.previousMonthSpend;
+    // 古いFinanceの関数ではこの2つが欠ける。欠けたらnullのまま（画面は比較・未分類の行を出さない）。
+    if (finiteNumber(expenses.previousMonthToDateSpend)) counts.previousMonthToDateSpend = expenses.previousMonthToDateSpend;
+    if (countValue(expenses.unclassifiedCount)) counts.unclassifiedExpenses = expenses.unclassifiedCount;
+  }
+  if (knowledge) {
+    counts.dueKnowledge = knowledge.dueCount;
+    counts.weakKnowledge = knowledge.weakCount;
+    // 前日の値を今日の回答数として出さない。
+    if (knowledge.date === today && countValue(knowledge.todayAnswered)) {
+      counts.knowledgeAnsweredToday = knowledge.todayAnswered;
+      counts.knowledgeAnsweredOn = today;
+    }
+  }
+  return counts;
+}
+
 export async function loadHub(env: HubEnv, now = new Date(), options: { sourceTimeoutMs?: number; hidden?: readonly HomeSection[] } = {}) {
   const financialUrl = externalDashboardBase(env.NAV_FINANCIAL_URL);
   const knowledgeUrl = externalDashboardBase(env.NAV_KNOWLEDGE_URL);
@@ -52,21 +92,22 @@ export async function loadHub(env: HubEnv, now = new Date(), options: { sourceTi
   const timeout = Math.max(1, Math.min(6_000, options.sourceTimeoutMs ?? 6_000));
   const databaseUsage = sourceDeadline(loadDatabaseUsage(env), timeout).catch(() => null);
   const skipped = skippedHubSources(options.hidden ?? []);
-  const unlessSkipped = <T>(source: SkippableSource, work: () => Promise<T>): Promise<T> =>
-    skipped.includes(source) ? Promise.reject(new HubError("HUB_SOURCE_SKIPPED", `${source} is hidden.`)) : work();
+  /** 非表示の欄だけが使う取得元は読まずに失敗扱いにする。どの取得元も期限つき。 */
+  const read = <T>(source: SkippableSource | null, work: () => Promise<T>): Promise<T> =>
+    sourceDeadline(source && skipped.includes(source) ? Promise.reject(new HubError("HUB_SOURCE_SKIPPED", `${source} is hidden.`)) : work(), timeout);
   // Habitsは廃止した（#363）ので読まない。
   const [inbox, wants, focus, projects, writing, expenses, knowledge, knowledgeStatus, journal, journalTrend] = await Promise.allSettled([
-    unlessSkipped("inbox", () => fetchLocalHubSummary(env, "inbox", today)),
-    unlessSkipped("wants", () => fetchLocalHubSummary(env, "wants", today)),
-    unlessSkipped("focus", () => fetchLocalHubSummary(env, "focus", today)),
-    unlessSkipped("projects", () => fetchLocalHubSummary(env, "projects", today)),
-    unlessSkipped("writing", () => fetchLocalHubSummary(env, "writing", today)),
-    unlessSkipped("expenses", () => fetchDashboardJson(env, "finance", financialUrl, `/api/hub-summary?today=${today}`).then((value) => validRemoteSummary<FinanceHubSummary>(value, ["currentMonthSpend", "previousMonthSpend"], "recentExpenses"))),
-    unlessSkipped("knowledge", () => fetchDashboardJson(env, "knowledge", knowledgeUrl, `/api/hub-summary?today=${today}`).then((value) => validRemoteSummary<KnowledgeHubSummary>(value, ["dueCount", "weakCount"], "items"))),
-    fetchDashboardJson(env, "knowledge", knowledgeUrl, "/api/status"),
-    unlessSkipped("journal", () => loadJournalMoments(env, now)),
-    unlessSkipped("journalTrend", () => loadJournalTrend(env, now)),
-  ].map((work) => sourceDeadline(work, timeout)) as [Promise<Awaited<ReturnType<typeof fetchLocalHubSummary>>>, Promise<Awaited<ReturnType<typeof fetchLocalHubSummary>>>, Promise<Awaited<ReturnType<typeof fetchLocalHubSummary>>>, Promise<Awaited<ReturnType<typeof fetchLocalHubSummary>>>, Promise<Awaited<ReturnType<typeof fetchLocalHubSummary>>>, Promise<FinanceHubSummary>, Promise<KnowledgeHubSummary>, Promise<unknown>, Promise<Awaited<ReturnType<typeof loadJournalMoments>>>, Promise<Awaited<ReturnType<typeof loadJournalTrend>>>]);
+    read("inbox", () => fetchLocalHubSummary(env, "inbox", today)),
+    read("wants", () => fetchLocalHubSummary(env, "wants", today)),
+    read("focus", () => fetchLocalHubSummary(env, "focus", today)),
+    read("projects", () => fetchLocalHubSummary(env, "projects", today)),
+    read("writing", () => fetchLocalHubSummary(env, "writing", today)),
+    read("expenses", () => fetchDashboardJson(env, "finance", financialUrl, `/api/hub-summary?today=${today}`).then((value) => validRemoteSummary<FinanceHubSummary>(value, ["currentMonthSpend", "previousMonthSpend"], "recentExpenses"))),
+    read("knowledge", () => fetchDashboardJson(env, "knowledge", knowledgeUrl, `/api/hub-summary?today=${today}`).then((value) => validRemoteSummary<KnowledgeHubSummary>(value, ["dueCount", "weakCount"], "items"))),
+    read(null, () => fetchDashboardJson(env, "knowledge", knowledgeUrl, "/api/status")),
+    read("journal", () => loadJournalMoments(env, now)),
+    read("journalTrend", () => loadJournalTrend(env, now)),
+  ]);
   const results = { inbox, wants, focus, projects, writing, expenses, knowledge, knowledgeStatus, journal, journalTrend };
   const availability: HubAvailability = {
     inbox: inbox.status === "fulfilled",
@@ -89,45 +130,22 @@ export async function loadHub(env: HubEnv, now = new Date(), options: { sourceTi
   }
   const rejected = loaded.filter(([, result]) => result.status === "rejected") as Array<[string, PromiseRejectedResult]>;
   if (rejected.length === loaded.length) throw rejected[0][1].reason;
-  const result = normalizeHub(
-    inbox.status === "fulfilled" ? inbox.value.items as InboxRow[] : [],
-    [],
-    expenses.status === "fulfilled" ? expenses.value.recentExpenses : [],
-    knowledge.status === "fulfilled" ? knowledge.value.items : [],
-    env,
+  const knowledgeValue = valueOf(knowledge);
+  const statusValue = valueOf(knowledgeStatus);
+  const result = normalizeHub({
     now,
     availability,
-    journal.status === "fulfilled" ? journal.value : emptyJournalMoments(now),
-    null,
-    focus.status === "fulfilled" ? focus.value.items as FocusRow[] : [],
-    knowledge.status === "fulfilled" ? knowledge.value.reviewStatus : null,
-    [],
-    [],
-    journalTrend.status === "fulfilled" ? journalTrend.value : normalizeJournalTrend([], now),
-    knowledgeStatus.status === "fulfilled" ? readReviewBatches(knowledgeStatus.value) : null,
-    await databaseUsage,
-  );
-  if (inbox.status === "fulfilled") result.summary.pendingInbox = inbox.value.pendingInbox!;
-  if (wants.status === "fulfilled") { result.summary.activeWants = wants.value.activeWants!; result.summary.untriagedWants = wants.value.untriagedWants!; }
-  if (projects.status === "fulfilled") result.summary.activeProjects = projects.value.activeProjects!;
-  if (writing.status === "fulfilled") result.summary.writingIdeas = writing.value.writingIdeas!;
-  if (expenses.status === "fulfilled") {
-    const value = expenses.value;
-    result.summary.currentMonthSpend = value.currentMonthSpend;
-    result.summary.previousMonthSpend = value.previousMonthSpend;
-    // 古いFinanceの関数ではこの2つが欠ける。欠けたらnullのまま（画面は比較・未分類の行を出さない）。
-    if (typeof value.previousMonthToDateSpend === "number" && Number.isFinite(value.previousMonthToDateSpend)) result.summary.previousMonthToDateSpend = value.previousMonthToDateSpend;
-    if (typeof value.unclassifiedCount === "number" && Number.isSafeInteger(value.unclassifiedCount) && value.unclassifiedCount >= 0) result.summary.unclassifiedExpenses = value.unclassifiedCount;
-  }
-  if (knowledge.status === "fulfilled") {
-    result.summary.dueKnowledge = knowledge.value.dueCount;
-    result.summary.weakKnowledge = knowledge.value.weakCount;
-    const value = knowledge.value;
-    if (value.date === today && typeof value.todayAnswered === 'number' && Number.isSafeInteger(value.todayAnswered) && value.todayAnswered >= 0) {
-      result.summary.knowledgeAnsweredToday = value.todayAnswered;
-      result.summary.knowledgeAnsweredOn = today;
-    }
-  }
+    counts: hubCounts({ inbox: valueOf(inbox), wants: valueOf(wants), projects: valueOf(projects), writing: valueOf(writing), expenses: valueOf(expenses), knowledge: knowledgeValue }, today),
+    inboxRows: valueOf(inbox)?.items as InboxRow[] | undefined,
+    expenseRows: valueOf(expenses)?.recentExpenses,
+    knowledgeRows: knowledgeValue?.items,
+    focusRows: valueOf(focus)?.items as FocusRow[] | undefined,
+    reviewStatus: knowledgeValue?.reviewStatus ?? null,
+    journalMoments: valueOf(journal),
+    journalTrend: valueOf(journalTrend),
+    reviewBatches: knowledgeStatus.status === "fulfilled" ? readReviewBatches(statusValue) : null,
+    databaseUsage: await databaseUsage,
+  });
   if (!skipped.length) return result;
   const unavailable = result.source.unavailable.filter((name) => !skipped.includes(name as SkippableSource));
   return { ...result, source: { ...result.source, state: unavailable.length ? "partial" : "live", unavailable, skipped } };
@@ -163,6 +181,7 @@ export {
   journalTrendRange,
   normalizeJournalTrend,
   normalizeJournalMoment,
+  type HubCounts,
+  type HubInput,
   normalizeHub,
-  expenseWindowStart,
 } from "./hubModel.ts";

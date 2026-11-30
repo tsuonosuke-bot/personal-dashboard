@@ -4,9 +4,10 @@ import test from "node:test";
 import { readCompassScript } from "./compassScript.ts";
 
 test("Hub keeps navigation and summary compact without a greeting hero", async () => {
-  const [html, script] = await Promise.all([
+  const [html, script, focusScript] = await Promise.all([
     readFile(new URL("../public/index.html", import.meta.url), "utf8"),
     readFile(new URL("../public/hub.js", import.meta.url), "utf8"),
+    readFile(new URL("../public/home-focus.js", import.meta.url), "utf8"),
   ]);
 
   assert.doesNotMatch(html, /class="hero"|DAILY OVERVIEW|TODAY AT A GLANCE/);
@@ -53,7 +54,9 @@ test("Hub keeps navigation and summary compact without a greeting hero", async (
   assert.match(script, /els\.inboxList\.innerHTML = "";/);
   assert.match(script, /class="inbox-state">未整理/);
   assert.match(script, /escapeHtml\(item\.url \|\| "\/compass\/\?view=inbox"\)/);
-  assert.match(script, /renderFocus\(payload\.focus \|\| \[\], availability\.focus\)/);
+  // Focus欄と管理ダイアログは home-focus.js に分けた（#344）。
+  assert.match(script, /import \{ createFocusPanel \} from "\.\/home-focus\.js"/);
+  assert.match(script, /focusPanel\.render\(payload\.focus \|\| \[\], availability\.focus\)/);
   // Knowledgeは問題キューのすぐ解ける問題数を出し、あればそのまま復習を始める。
   assert.match(script, /els\.knowledgeLink\.href = activity\.startReview \? navigation\.knowledgeReview : navigation\.knowledge/);
   assert.match(script, /els\.knowledgeMeta\.textContent = activity\.label/);
@@ -63,18 +66,18 @@ test("Hub keeps navigation and summary compact without a greeting hero", async (
   assert.match(script, /import \{ createTodayPanel \} from "\.\/today-panel\.js"/);
   assert.match(script, /today\.setNavigation\(payload\.navigation\)/);
   assert.doesNotMatch(script, /completedKnowledgeToday|todayKnowledgeTotal|overdueKnowledge|remainingKnowledgeToday/);
-  assert.match(script, /fetch\("\/api\/focus"/);
-  assert.match(script, /"X-Dashboard-Action": action/);
-  assert.match(script, /focus-update/);
-  assert.match(script, /focus-reorder/);
-  assert.match(script, /表示から外す/);
+  assert.match(focusScript, /fetch\("\/api\/focus"/);
+  assert.match(focusScript, /"X-Dashboard-Action": action/);
+  assert.match(focusScript, /focus-update/);
+  assert.match(focusScript, /focus-reorder/);
+  assert.match(focusScript, /表示から外す/);
   assert.match(script, /renderJournal\(payload\.journalMoments, availability\.journal\)/);
   assert.match(script, /renderJournalTrend\(payload\.journalTrend, availability\.journalTrend !== false\)/);
   assert.match(script, /target="_blank" rel="noopener noreferrer"/);
   assert.doesNotMatch(script, /reviewStartLink|spendMetricLink|spendComparison|els\.currentMonthSpend|els\.pendingInbox|untriagedMetricLink|oldestUntriaged|renderWants/);
   assert.match(script, /一部取得不可/);
   assert.match(script, /renderExpenses\(payload\.recentExpenses, availability\.expenses\)/);
-  assert.doesNotMatch(`${html}\n${script}`, /再訪日|再訪期限/);
+  assert.doesNotMatch(`${html}\n${script}\n${focusScript}`, /再訪日|再訪期限/);
 });
 
 test("Hub keeps every destination in one compact row and readable text on mobile", async () => {

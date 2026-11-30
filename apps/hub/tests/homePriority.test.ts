@@ -27,7 +27,7 @@ test("#329: a new JST day refreshes the date label and Today together with the H
   assert.match(refresh, /setClock\(\);/);
   assert.match(refresh, /loadHome\(\);/);
   // loadHome は表示中なら Today も読む。
-  assert.match(script, /function loadHome\(revealed = null\) \{\s+if \(!hiddenSections\.includes\("today"\) && \(!revealed \|\| revealed\.includes\("today"\)\)\) void today\.load\(\);/);
+  assert.match(script, /function loadHome\(revealed = null\) \{\s+if \(!homeSettings\.hidden\(\)\.includes\("today"\) && \(!revealed \|\| revealed\.includes\("today"\)\)\) void today\.load\(\);/);
   // 日付ラベルは端末の時刻帯ではなく日本時間。
   assert.match(script, /function setClock\(\) \{[^}]*timeZone: "Asia\/Tokyo"/s);
 });

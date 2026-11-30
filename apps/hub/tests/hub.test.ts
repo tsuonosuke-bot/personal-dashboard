@@ -1,36 +1,34 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { hubReadFixture } from "./readModelFixtures.ts";
-import { expenseWindowStart, journalTargets, journalTrendRange, loadHub, normalizeHub, normalizeJournalMoment, normalizeJournalTrend } from "../functions/_shared/hub.ts";
+import { hubCounts, journalTargets, journalTrendRange, loadHub, normalizeHub, normalizeJournalMoment, normalizeJournalTrend } from "../functions/_shared/hub.ts";
 import { onRequest as hubRoute } from "../functions/api/hub.ts";
 
 const now = new Date("2026-09-14T03:00:00.000Z");
 
+const FULL = { inbox: true, wants: true, focus: true, projects: true, writing: true, expenses: true, knowledge: true, journal: true };
+
 test("hub combines sources and prioritizes the oldest pending Inbox items", () => {
-  const hub = normalizeHub(
-    [
+  const hub = normalizeHub({
+    now,
+    counts: { pendingInbox: 2, currentMonthSpend: 1200, previousMonthSpend: 800, dueKnowledge: 1, weakKnowledge: 1, activeWants: 2, untriagedWants: 1 },
+    inboxRows: [
       { id: 1, content: "Inbox one", status: "pending", created_at: "2026-09-01T00:00:00Z" },
       { id: 2, content: "Inbox two", status: "pending", created_at: "2026-09-02T00:00:00Z" },
       { id: 3, content: "Closed inbox", status: "done", created_at: "2026-09-03T00:00:00Z" },
     ],
-    [
-      { id: 1, content: "Want one", status: "active", revisit_on: "2026-09-10", created_at: "2026-09-01T00:00:00Z" },
-      { id: 2, content: "Want two", status: "active", created_at: "2026-09-02T00:00:00Z" },
-      { id: 3, content: "Closed want", status: "completed", created_at: "2026-09-03T00:00:00Z" },
-    ],
-    [
-      { id: 10, transaction_date: "2026-09-13", amount: 1200, title: "Lunch", category: "Food" },
+    expenseRows: [
       { id: 9, transaction_date: "2026-08-20", amount: 800, title: "Book", category: "Learning" },
+      { id: 10, transaction_date: "2026-09-13", amount: 1200, title: "Lunch", category: "Food" },
     ],
-    [
+    knowledgeRows: [
       { id: "11111111-1111-4111-8111-111111111111", title: "Weak item", category: "SAP", times_asked: 4, accuracy: 50, next_review_on: "2026-09-15", created_at: "2026-08-01T00:00:00Z", archived: false },
       { id: "22222222-2222-4222-8222-222222222222", title: "Due item", category: "English", times_asked: 1, accuracy: 100, next_review_on: "2026-09-13", created_at: "2026-08-02T00:00:00Z", archived: false },
       { id: "33333333-3333-4333-8333-333333333333", title: "New item", category: "Tech", times_asked: 0, accuracy: null, next_review_on: null, created_at: "2026-09-14T00:00:00Z", archived: false },
     ],
-    {},
-    now,
-  );
+  });
 
+  // 件数は渡された集計をそのまま使う（行からは数えない）。
   assert.equal(hub.summary.currentMonthSpend, 1200);
   assert.equal(hub.summary.previousMonthSpend, 800);
   assert.equal(hub.summary.pendingInbox, 2);
@@ -54,7 +52,7 @@ test("hub combines sources and prioritizes the oldest pending Inbox items", () =
     "/knowledge/?knowledge=22222222-2222-4222-8222-222222222222",
     "/knowledge/?knowledge=33333333-3333-4333-8333-333333333333",
   ]);
-  assert.equal(hub.recentExpenses[0].title, "Lunch");
+  assert.deepEqual(hub.recentExpenses.map((item) => item.title), ["Lunch", "Book"]);
 });
 
 test("Inbox preview keeps the three oldest pending items", () => {
@@ -64,55 +62,10 @@ test("Inbox preview keeps the three oldest pending items", () => {
     status: index === 7 ? "done" : "pending",
     created_at: `2026-09-${String(index + 1).padStart(2, "0")}T00:00:00Z`,
   }));
-  const first = normalizeHub(inbox, [], [], [], {}, now).inbox.map((item) => item.id);
-  const second = normalizeHub([...inbox].reverse(), [], [], [], {}, now).inbox.map((item) => item.id);
+  const first = normalizeHub({ now, inboxRows: inbox }).inbox.map((item) => item.id);
+  const second = normalizeHub({ now, inboxRows: [...inbox].reverse() }).inbox.map((item) => item.id);
   assert.deepEqual(first, [1, 2, 3]);
   assert.deepEqual(first, second);
-});
-
-test("Wants without a revisit date are backlog, not untriaged", () => {
-  const wants = Array.from({ length: 7 }, (_, index) => ({
-    id: index + 1,
-    content: `Want ${index + 1}`,
-    status: index === 3 ? "completed" : "active",
-    created_at: `2026-09-${String(index + 1).padStart(2, "0")}T00:00:00Z`,
-  }));
-  const hub = normalizeHub([], wants, [], [], {}, now);
-  assert.equal(hub.summary.activeWants, 6);
-  assert.equal(hub.summary.untriagedWants, 0);
-});
-
-test("Hub counts only Wants whose revisit date has arrived as untriaged", () => {
-  const hub = normalizeHub([], [
-    { id: 1, content: "バックログ", status: "active", type: "want", created_at: "2026-09-01T00:00:00Z" },
-    { id: 2, content: "欲しい", status: "active", type: "wish", revisit_on: "2026-09-01", created_at: "2026-09-02T00:00:00Z" },
-    { id: 3, content: "寝かせる", status: "active", type: "want", revisit_on: "2099-01-01", created_at: "2026-09-03T00:00:00Z" },
-    { id: 4, content: "今日が再訪日", status: "active", type: "want", revisit_on: "2026-09-14", created_at: "2026-09-04T00:00:00Z" },
-  ], [], [], {}, now);
-
-  assert.equal(hub.summary.activeWants, 4);
-  assert.equal(hub.summary.untriagedWants, 1);
-});
-
-test("Hub exposes numeric Project and Writing card metrics", () => {
-  const hub = normalizeHub(
-    [],
-    [],
-    [],
-    [],
-    {},
-    now,
-    { inbox: true, wants: true, focus: true, projects: true, writing: true, expenses: true, knowledge: true, journal: true },
-    [],
-    null,
-    [],
-    null,
-    [{ status: "active" }, { status: "waiting" }, { status: "completed" }],
-    [{ status: "candidate" }, { status: "candidate" }, { status: "completed" }],
-  );
-
-  assert.equal(hub.summary.activeProjects, 2);
-  assert.equal(hub.summary.writingIdeas, 2);
 });
 
 test("Focus preview keeps active items in board order and caps the Hub at five", () => {
@@ -127,18 +80,7 @@ test("Focus preview keeps active items in board order and caps the Hub at five",
     created_at: `2026-09-${String(index + 1).padStart(2, "0")}T00:00:00Z`,
     updated_at: `2026-09-${String(index + 1).padStart(2, "0")}T00:00:00Z`,
   }));
-  const hub = normalizeHub(
-    [],
-    [],
-    [],
-    [],
-    {},
-    now,
-    { inbox: true, wants: true, focus: true, projects: true, writing: true, expenses: true, knowledge: true, journal: true },
-    [],
-    null,
-    focusRows,
-  );
+  const hub = normalizeHub({ now, availability: FULL, focusRows });
   assert.deepEqual(hub.focus.map((item) => item.id), [6, 5, 4, 3, 2]);
   assert.equal(hub.focus.length, 5);
   assert.equal(hub.summary.activeFocus, 5);
@@ -146,21 +88,45 @@ test("Focus preview keeps active items in board order and caps the Hub at five",
 });
 
 test("unavailable sections use null summaries instead of misleading zeroes", () => {
-  const hub = normalizeHub(
-    [{ status: "pending" }],
-    [{ id: 1, content: "Want", status: "active", created_at: "2026-09-01T00:00:00Z" }],
-    [],
-    [],
-    {},
+  const hub = normalizeHub({
     now,
-    { inbox: true, wants: true, focus: true, projects: true, writing: true, expenses: false, knowledge: false, journal: true },
-  );
+    availability: { ...FULL, expenses: false, knowledge: false },
+    counts: { pendingInbox: 1, activeWants: 1, currentMonthSpend: 500, dueKnowledge: 3 },
+  });
   assert.equal(hub.source.state, "partial");
   assert.deepEqual(hub.source.unavailable, ["expenses", "knowledge"]);
   assert.equal(hub.summary.currentMonthSpend, null);
   assert.equal(hub.summary.dueKnowledge, null);
   assert.equal(hub.summary.pendingInbox, 1);
   assert.equal(hub.summary.activeWants, 1);
+  // 渡されなかった件数は0ではなくnull。
+  assert.equal(hub.summary.activeProjects, null);
+  assert.equal(hub.summary.remainingHabitsToday, null);
+});
+
+test("hubCounts takes counts from each source summary once and skips sources that failed", () => {
+  const counts = hubCounts({
+    inbox: { pendingInbox: 4, items: [] },
+    wants: { activeWants: 6, untriagedWants: 2 },
+    projects: { activeProjects: 3 },
+    writing: { writingIdeas: 5 },
+    expenses: { currentMonthSpend: 5000, previousMonthSpend: 9000, previousMonthToDateSpend: 4000, unclassifiedCount: 2, recentExpenses: [] },
+    knowledge: { dueCount: 7, weakCount: 1, items: [], reviewStatus: {}, date: "2026-09-14", todayAnswered: 8 },
+  }, "2026-09-14");
+  assert.deepEqual(counts, {
+    pendingInbox: 4, activeWants: 6, untriagedWants: 2, activeProjects: 3, writingIdeas: 5,
+    currentMonthSpend: 5000, previousMonthSpend: 9000, previousMonthToDateSpend: 4000, unclassifiedExpenses: 2,
+    dueKnowledge: 7, weakKnowledge: 1, knowledgeAnsweredToday: 8, knowledgeAnsweredOn: "2026-09-14",
+  });
+  assert.deepEqual(hubCounts({}, "2026-09-14"), {});
+});
+
+test("hubCounts drops a stale answered-today count and the fields an old Finance omits", () => {
+  const counts = hubCounts({
+    expenses: { currentMonthSpend: 1, previousMonthSpend: 2, previousMonthToDateSpend: "4000", unclassifiedCount: -1, recentExpenses: [] },
+    knowledge: { dueCount: 0, weakCount: 0, items: [], reviewStatus: {}, date: "2026-09-13", todayAnswered: 8 },
+  }, "2026-09-14");
+  assert.deepEqual(counts, { currentMonthSpend: 1, previousMonthSpend: 2, dueKnowledge: 0, weakKnowledge: 0 });
 });
 
 test("Journal target dates use JST calendar subtraction and clamp month ends", () => {
@@ -221,9 +187,9 @@ test("hub shows the review queue counts instead of the old daily queue", () => {
   const knowledge = [
     { id: "11111111-1111-4111-8111-111111111111", title: "Due item", category: "English", times_asked: 1, accuracy: 100, next_review_on: "2026-09-13", created_at: "2026-08-02T00:00:00Z", archived: false },
   ];
-  const hub = normalizeHub([], [], [], knowledge, {}, now, undefined, undefined, null, [], {
+  const hub = normalizeHub({ now, knowledgeRows: knowledge, reviewStatus: {
     ready_due: 6, waiting_grading: 2, grading_errors: 1, unconfirmed_results: 4, generation_held: 3,
-  });
+  } });
   assert.equal(hub.summary.reviewReadyDue, 6);
   assert.equal(hub.summary.reviewWaitingGrading, 2);
   assert.equal(hub.summary.reviewGradingErrors, 1);
@@ -232,10 +198,10 @@ test("hub shows the review queue counts instead of the old daily queue", () => {
   assert.equal("completedKnowledgeToday" in hub.summary, false);
 
   // 復習キューの状態を取得できなければ、件数を0と偽らずに不明（null）にする。
-  const unavailable = normalizeHub([], [], [], knowledge, {}, now, {
+  const unavailable = normalizeHub({ now, knowledgeRows: knowledge, availability: {
     inbox: true, wants: true, focus: true, projects: true, writing: true, expenses: true,
     knowledge: false, journal: true, journalTrend: true, habits: true,
-  });
+  } });
   assert.equal(unavailable.summary.reviewReadyDue, null);
   assert.equal(unavailable.summary.reviewUnconfirmed, null);
 });
@@ -488,13 +454,6 @@ test("hub route still fails closed when every source is unavailable", async () =
   assert.equal(response.status, 503);
   const body = await response.text();
   assert.doesNotMatch(body, /SUPABASE_SECRET_KEY|HUB_SERVICE_TOKEN/);
-});
-
-test("Hubの支出の取得範囲はJSTの先月1日から", () => {
-  assert.equal(expenseWindowStart(new Date("2026-10-11T03:00:00Z")), "2026-09-01");
-  assert.equal(expenseWindowStart(new Date("2026-01-15T03:00:00Z")), "2025-12-01");
-  // UTCではまだ9月30日でも、JSTでは10月1日。
-  assert.equal(expenseWindowStart(new Date("2026-09-30T16:00:00Z")), "2026-09-01");
 });
 
 test("#340: hub carries previous-month-to-date spend and the unclassified count, and leaves them null when Finance omits them", async () => {

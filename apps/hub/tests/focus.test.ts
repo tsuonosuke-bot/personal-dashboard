@@ -269,7 +269,7 @@ test("Focus overflow migration stores new items as archived and restricts the sw
   assert.match(sql, /create or replace function public\.swap_focus_items/);
   assert.match(sql, /revoke all on function public\.swap_focus_items\(bigint, bigint\) from anon;/);
   assert.match(sql, /grant execute on function public\.swap_focus_items\(bigint, bigint\) to service_role;/);
-  const hub = await readFile(new URL("../public/hub.js", import.meta.url), "utf8");
+  const hub = await readFile(new URL("../public/home-focus.js", import.meta.url), "utf8");
   assert.match(hub, /data-focus-action="swap"/);
   assert.match(hub, /focusApi\("focus-swap"/);
 });
