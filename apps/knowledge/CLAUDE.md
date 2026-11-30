@@ -426,6 +426,9 @@ DB関数は `supabase/migrations/` で管理する。アプリ側の事前SELECT
   採点はチャットのClaudeが行い、`direct_quiz_queue_record` が問題・回答・模範解答・講評を `quiz_log` に残して確認済みにする。
   回答はbase64で包んだSQLで渡す。四択と空欄の補正はDB関数側でもかける。スキルを変えたら claude.ai のスキル設定へ
   アップロードし直す（このリポジトリが正本）
+- チャットの claim-evidence スキル（`skills/claim-evidence/`）は、`knowledge_kind='著者の主張'` の行の `claim_evidence` を
+  Web調査で埋める。書き込みはSupabaseコネクタの `execute_sql` で行い、アプリのAPIは通らない。
+  こちらもこのリポジトリが正本で、変えたら claude.ai のスキル設定へアップロードし直す
 Secret keyはservice_roleのためRLSを迂回する。ブラウザのanon keyでは
 `record_answer` / `record_answers_batch` は書き込めない設計を変えない。
 
