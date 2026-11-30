@@ -1,7 +1,7 @@
 # 開発・運用の共通手順
 
 アプリ共通の手順はこのファイルを正本とする。画面固有の仕様は
-[Hubの規約](apps/hub/AGENTS.md)、[Knowledgeの仕様](apps/knowledge/CLAUDE.md)、
+[Hubの規約](apps/hub/AGENTS.md)、[Knowledgeの規約](apps/knowledge/CLAUDE.md)（詳細は[仕様](apps/knowledge/docs/spec.md)）、
 [Financeの仕様](apps/finance/README.md)を参照する。
 
 ## 新機能・修正
@@ -31,6 +31,15 @@
 7. push・PR・merge・本番適用・Issueクローズは依頼で認められた範囲を守る。
    ローカル検証、CI、Preview、本番の通常URL/API確認は別々に記録する。
    共通パッケージ変更時は3アプリのPages反映も個別に確認する。
+
+## Claudeの設定とコミットの安全装置
+
+- サブエージェント（`.claude/agents/`）と作業用スキル（`.claude/skills/`、例: Issue整理の `issue-triage`）は
+  このリポジトリが正本。セッションはリポジトリの外から始まることが多いので、変えたら
+  `scripts/sync-claude-config.sh` で `~/.claude` へ写す（`--check` は差分を見るだけ）。
+  claude.aiへアップロードするスキル（`apps/*/skills/`）とは別物。
+- `git config core.hooksPath .githooks` を一度実行すると、`node_modules`・シンボリックリンク・`.dev.vars` を
+  含むコミットを `.githooks/pre-commit` が止める（worktreeにも効く）。
 
 ## マージ・積み上げPR
 

@@ -13,7 +13,7 @@ Cloudflare Pages FunctionsからSupabaseを読み書きする。Basic認証・SS
 Browser --Basic認証 / Cloudflare Access--> Cloudflare Pages Functions --Secret key--> Supabase REST API
 ```
 
-設計上の決まりごと（DBスキーマ、出題・採点の品質、画面の約束）は [`CLAUDE.md`](CLAUDE.md) が正本。
+設計上の決まりごとは [`CLAUDE.md`](CLAUDE.md)（守ること）と [`docs/spec.md`](docs/spec.md)（DBスキーマ、API、出題・採点の品質、画面の約束の詳細）が正本。
 このREADMEは使い方と全体像だけを書く。
 
 ## セットアップ
@@ -100,7 +100,7 @@ Viteだけを起動するため `/api/*` は利用できない。
 
 ## API
 
-取得列、並び順、ページ上限と編集可能項目はサーバー側で固定している。詳細は CLAUDE.md の「DBアクセス」。
+取得列、並び順、ページ上限と編集可能項目はサーバー側で固定している。詳細は docs/spec.md の「DBアクセス」。
 
 - ナレッジ: `GET /api/knowledge`（`status=active|archived|all`）、`POST /api/knowledge`、
   `PATCH /api/knowledge/:id`（本文は `{ expected_version, changes }`。別画面で更新済みなら409）
@@ -159,7 +159,7 @@ q0〜q3は再学習へ入り、過去の定着間隔をそれぞれ40%・55%・7
 
 ## 構成
 
-ディレクトリごとの役割は CLAUDE.md の「構成」を参照。主な置き場所は次のとおり。
+ディレクトリごとの役割は docs/spec.md の「ファイル構成」を参照。主な置き場所は次のとおり。
 
 - `src/` — 画面（React）。データ取得とフィルタ計算は `hooks/`、表示は `components/`
 - `functions/` — Cloudflare Pages Functions（認証ミドルウェア、API、出題・採点・バッチの共通処理は `_shared/`）
