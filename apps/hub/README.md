@@ -139,6 +139,30 @@ npm run dev:pages
 - Basic認証は `.dev.vars` の `DASHBOARD_USER` / `DASHBOARD_PASSWORD`
 - ローカル変数ファイルはGit管理対象外
 
+## モックで画面確認
+
+本番ログインやSupabaseなしで、ホームを見本データで動かせます（`dev/mockApi.ts`）。
+
+```bash
+npm run dev:mock -w apps/hub
+```
+
+- URL: `http://127.0.0.1:4190/`（Claudeのブラウザ確認では `.claude/launch.json` の `hub-mock`）
+- `/api/hub` はサーバーと同じ `normalizeHub`・`pickHubPart` で組み立てるので、応答の形はサーバーとそろいます。
+- 遅い取得元や失敗の再現: 起動時に `MOCK_DELAY="local:150,finance:3000"`・`MOCK_FAIL="finance"`、
+  または起動後にブラウザのコンソールなどから
+
+  ```js
+  await fetch("/api/__mock", {
+    method: "POST",
+    body: JSON.stringify({ fail: ["finance"], delay: { knowledge: 2500 } }),
+  });
+  ```
+
+- 用意しているのは `/api/hub`・`/api/today`（空）・`/api/home-settings`・`/api/home-reunion`・`/api/focus`・`/api/inbox` です。
+  ほかのAPIは501を返すので、別の画面を確かめるときは `dev/mockApi.ts` に足します。
+- データはメモリ上だけで、サーバーを止めると見本に戻ります。
+
 ## Wantsの振り分け基盤
 
 初回導入時は、アプリのデプロイより先に `supabase/migrations/202609200001_want_triage.sql` を対象のSupabaseへ適用します。既存の `wants` を着想の正本として残し、振り分け結果だけを `want_routes` に追加します。

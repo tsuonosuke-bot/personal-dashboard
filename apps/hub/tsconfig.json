@@ -15,5 +15,5 @@
     "noUnusedParameters": true,
     "types": ["node"]
   },
-  "include": ["functions", "tests", "vite.config.ts"]
+  "include": ["functions", "tests", "dev", "vite.config.ts", "vite.mock.config.ts"]
 }
