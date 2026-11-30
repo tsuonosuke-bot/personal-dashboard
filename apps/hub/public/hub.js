@@ -8,8 +8,10 @@ import { createTodayPanel } from "./today-panel.js";
 import { renderLearningStages } from "./learning-stages.js";
 import { transactionDisplay } from "./transaction-display.js";
 import { knowledgeActivity, jstToday, reviewPanel } from "./knowledge-activity.js";
-import { HOME_HIDDEN_KEY, parseHidden, hubUrl, revealedSections } from "./home-sections.js";
+import { hubUrl } from "./home-sections.js";
+import { createHomeSettings } from "./home-settings-panel.js";
 import { skipRequest, restoreRequest, withAdded, withRemoved, inboxMetaLabel } from "./home-inbox.js";
+import { createFocusPanel } from "./home-focus.js";
 
 const ids = [
   "sourceBadge", "refreshButton", "quickAddMenu", "dateLabel", "updatedLabel",
@@ -24,10 +26,9 @@ const ids = [
 ];
 
 const els = Object.fromEntries(ids.map((id) => [id, document.getElementById(id)]));
-const FOCUS_BOARD_LIMIT = 5;
 const today = createTodayPanel(els.todayPanel);
-let focusItems = [];
-let focusReturnTarget = null;
+const focusPanel = createFocusPanel(els, { empty });
+const homeSettings = createHomeSettings(els, { onReveal: (revealed) => loadHome(revealed) });
 
 
 function formatYen(value) {
@@ -312,152 +313,6 @@ async function skipInbox(id, button) {
   }
 }
 
-function renderFocus(items, available = true) {
-  els.manageFocusButton.disabled = !available;
-  if (!available) {
-    els.focusList.innerHTML = empty("Focusを取得できませんでした");
-    return;
-  }
-  if (!items.length) {
-    els.focusList.innerHTML = `<div class="focus-empty"><span>◇</span><p>今のFocusはまだありません</p><a href="/compass/">Wantから追加する →</a></div>`;
-    return;
-  }
-  els.focusList.innerHTML = items.slice(0, 5).map((item, index) => `
-    <button class="focus-card" type="button" data-focus-open="${item.id}" aria-label="${escapeHtml(item.content)}を編集">
-      <span class="focus-number">${String(index + 1).padStart(2, "0")}</span>
-      <strong>${escapeHtml(item.content)}</strong>
-      ${item.note ? `<small>${escapeHtml(item.note)}</small>` : ""}
-    </button>
-  `).join("");
-}
-
-function setFocusMessage(message = "", isError = false) {
-  els.focusMessage.hidden = !message;
-  els.focusMessage.className = `focus-message${isError ? " error" : ""}`;
-  els.focusMessage.textContent = message;
-}
-
-function focusSnapshot(item) {
-  return {
-    content: item.content,
-    note: item.note,
-    status: item.status,
-    sortOrder: item.sortOrder,
-  };
-}
-
-function renderFocusManagement() {
-  if (!focusItems.length) {
-    els.focusManageList.innerHTML = empty("Focusはまだありません");
-    return;
-  }
-  const activeItems = focusItems.filter((item) => item.status === "active");
-  els.focusManageList.innerHTML = focusItems.map((item) => {
-    const activeIndex = activeItems.findIndex((active) => active.id === item.id);
-    const active = item.status === "active";
-    return `<form class="focus-editor${active ? "" : " archived"}" data-focus-id="${item.id}">
-      <div class="focus-editor-top">
-        <span class="focus-status ${active ? "active" : "archived"}">${active ? `表示中 ${activeIndex + 1}/${activeItems.length}` : "表示解除中"}</span>
-        ${active ? `<div class="focus-order-actions">
-          <button type="button" data-focus-action="up" ${activeIndex === 0 ? "disabled" : ""} aria-label="上へ移動">↑</button>
-          <button type="button" data-focus-action="down" ${activeIndex === activeItems.length - 1 ? "disabled" : ""} aria-label="下へ移動">↓</button>
-        </div>` : ""}
-      </div>
-      <label><span>言葉</span><input name="content" maxlength="240" required value="${escapeHtml(item.content)}"></label>
-      <label><span>補足</span><textarea name="note" maxlength="2000" rows="2" placeholder="なぜ残したいか（任意）">${escapeHtml(item.note || "")}</textarea></label>
-      <div class="focus-editor-actions">
-        <button class="focus-save" type="submit">保存</button>
-        ${active || activeItems.length < FOCUS_BOARD_LIMIT
-          ? `<button class="focus-toggle" type="button" data-focus-action="${active ? "archive" : "activate"}">${active ? "表示から外す" : "再び表示"}</button>`
-          : `<button class="focus-toggle" type="button" data-focus-action="swap">入れ替えて表示</button>`}
-      </div>
-      ${!active && activeItems.length >= FOCUS_BOARD_LIMIT ? `<label class="focus-swap-field"><span>入れ替える表示中Focus</span><select name="swapTarget">
-        ${activeItems.map((target, index) => `<option value="${target.id}"${index === activeItems.length - 1 ? " selected" : ""}>${String(index + 1).padStart(2, "0")} ${escapeHtml(target.content)}</option>`).join("")}
-      </select></label>` : ""}
-    </form>`;
-  }).join("");
-}
-
-async function focusApi(action, body) {
-  const response = await fetch("/api/focus", {
-    method: "PATCH",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      "X-Dashboard-Action": action,
-    },
-    body: JSON.stringify(body),
-  });
-  const payload = await readApiJson(response);
-  if (!response.ok) throw new Error(payload.error || "Focusを更新できませんでした。");
-  return payload;
-}
-
-async function loadFocusManagement(successMessage = "") {
-  els.focusManageList.innerHTML = `<div class="focus-loading"><span class="spinner"></span><p>Focusを読み込んでいます</p></div>`;
-  const response = await fetch("/api/focus", { headers: { Accept: "application/json" }, cache: "no-store" });
-  const payload = await readApiJson(response);
-  if (!response.ok) throw new Error(payload.error || "Focusを読み込めませんでした。");
-  focusItems = Array.isArray(payload.items) ? payload.items : [];
-  renderFocusManagement();
-  renderFocus(focusItems.filter((item) => item.status === "active"), true);
-  setFocusMessage(successMessage);
-}
-
-async function openFocusModal(selectedId = null) {
-  focusReturnTarget = document.activeElement;
-  els.focusModal.hidden = false;
-  document.body.classList.add("modal-open");
-  setFocusMessage();
-  try {
-    await loadFocusManagement();
-    const selected = selectedId ? els.focusManageList.querySelector(`[data-focus-id="${selectedId}"] input`) : null;
-    (selected || els.closeFocusButton).focus();
-  } catch (error) {
-    els.focusManageList.innerHTML = empty("Focusを読み込めませんでした");
-    setFocusMessage(error instanceof Error ? error.message : "Focusを読み込めませんでした。", true);
-    els.closeFocusButton.focus();
-  }
-}
-
-function closeFocusModal() {
-  els.focusModal.hidden = true;
-  document.body.classList.remove("modal-open");
-  if (focusReturnTarget instanceof HTMLElement) focusReturnTarget.focus();
-  focusReturnTarget = null;
-}
-
-function formValues(form) {
-  return {
-    content: form.elements.content.value,
-    note: form.elements.note.value.trim() || null,
-  };
-}
-
-async function saveFocusForm(form, nextStatus) {
-  const id = Number(form.dataset.focusId);
-  const item = focusItems.find((candidate) => candidate.id === id);
-  if (!item) throw new Error("Focusの最新状態を確認できませんでした。");
-  const values = formValues(form);
-  await focusApi("focus-update", {
-    id,
-    content: values.content,
-    note: values.note,
-    status: nextStatus || item.status,
-    original: focusSnapshot(item),
-  });
-}
-
-async function reorderFocus(itemId, direction) {
-  const originalIds = focusItems.filter((item) => item.status === "active").map((item) => item.id);
-  const index = originalIds.indexOf(itemId);
-  const destination = direction === "up" ? index - 1 : index + 1;
-  if (index < 0 || destination < 0 || destination >= originalIds.length) return;
-  const ids = [...originalIds];
-  [ids[index], ids[destination]] = [ids[destination], ids[index]];
-  await focusApi("focus-reorder", { ids, originalIds });
-}
-
 function moodLabel(value) {
   return ({ "-2": "かなり低い", "-1": "低い", "0": "普通", "1": "良い", "2": "とても良い" })[String(value)] || "記録なし";
 }
@@ -568,7 +423,7 @@ async function loadHub({ silent = false } = {}) {
   els.errorState.hidden = true;
   els.hubContent.hidden = !hubHasData;
   try {
-    const response = await fetch(hubUrl(hiddenSections), { signal: hubLoadController.signal, headers: { Accept: "application/json" }, cache: "no-store" });
+    const response = await fetch(hubUrl(homeSettings.hidden()), { signal: hubLoadController.signal, headers: { Accept: "application/json" }, cache: "no-store" });
     const payload = await readApiJson(response);
     if (generation !== hubLoadGeneration) return;
     if (!response.ok) throw new Error(payload.error?.message || "データを読み込めませんでした。");
@@ -581,7 +436,7 @@ async function loadHub({ silent = false } = {}) {
     lastAvailability = availability;
     inboxState = { pending: payload.summary.pendingInbox ?? NaN, items: payload.inbox || [] };
     els.learningStages.innerHTML = renderLearningStages(payload.summary, availability);
-    renderFocus(payload.focus || [], availability.focus);
+    focusPanel.render(payload.focus || [], availability.focus);
     renderInbox(payload.inbox || [], availability.inbox);
     renderExpenses(payload.recentExpenses, availability.expenses);
     renderJournal(payload.journalMoments, availability.journal);
@@ -603,31 +458,6 @@ async function loadHub({ silent = false } = {}) {
   }
 }
 
-// ホームの表示設定。非表示の欄の名前をSupabaseに保存し、全端末で共通にする。
-// 欄の一覧と名前は index.html の data-home-section / data-home-label から読む。
-// 前回の設定は home-boot.js が描画前に当てているので、ここではその続きから始める。
-let hiddenSections = parseHidden(document.documentElement.dataset.homeHidden);
-
-function homeSections() {
-  const seen = new Map();
-  document.querySelectorAll("[data-home-section]").forEach((node) => {
-    if (!seen.has(node.dataset.homeSection)) seen.set(node.dataset.homeSection, node.dataset.homeLabel || node.dataset.homeSection);
-  });
-  return [...seen];
-}
-
-function applyHomeSections() {
-  const root = document.documentElement;
-  root.dataset.homeHidden = hiddenSections.join(" ");
-  root.dataset.homeReady = "";
-  try {
-    window.localStorage.setItem(HOME_HIDDEN_KEY, JSON.stringify(hiddenSections));
-  } catch {
-    // 保存できない端末では、次に開いたときも設定の取得を待つ。
-  }
-}
-
-/** 表示している欄のデータを読む。revealed を渡すと、新しく表示した欄の分だけ裏で取り直す。 */
 // 今日の再会（#361）。ほかの欄とは別に取り、待たせない。対象がない日・閉じた日は欄ごと出さない。
 let reunion = null;
 function reunionDismissedOn() {
@@ -669,82 +499,13 @@ els.reunionBody.addEventListener("click", async (event) => {
   }
 });
 
+/** 表示している欄のデータを読む。revealed を渡すと、新しく表示した欄の分だけ裏で取り直す。 */
 function loadHome(revealed = null) {
-  if (!hiddenSections.includes("today") && (!revealed || revealed.includes("today"))) void today.load();
-  if (!hiddenSections.includes("reunion") && (!revealed || revealed.includes("reunion"))) void loadReunion();
+  if (!homeSettings.hidden().includes("today") && (!revealed || revealed.includes("today"))) void today.load();
+  if (!homeSettings.hidden().includes("reunion") && (!revealed || revealed.includes("reunion"))) void loadReunion();
   if (!revealed) void loadHub();
   else if (revealed.some((key) => key !== "today")) void loadHub({ silent: true });
 }
-
-function renderHomeSettings() {
-  els.homeSettingsList.innerHTML = homeSections().map(([key, label]) =>
-    `<label class="home-settings-row"><input type="checkbox" data-home-key="${escapeHtml(key)}"${hiddenSections.includes(key) ? "" : " checked"} /><span>${escapeHtml(label)}</span></label>`).join("");
-}
-
-function setHomeSettingsMessage(text = "", isError = false) {
-  els.homeSettingsMessage.hidden = !text;
-  els.homeSettingsMessage.textContent = text;
-  els.homeSettingsMessage.classList.toggle("error", isError);
-}
-
-/** 保存済みの設定を読んで当てる。非表示から表示に変わった欄を返す。 */
-async function loadHomeSettings() {
-  try {
-    const response = await fetch("/api/home-settings", { headers: { Accept: "application/json" }, cache: "no-store" });
-    const payload = await readApiJson(response);
-    if (response.ok && Array.isArray(payload.hidden)) {
-      const previous = hiddenSections;
-      hiddenSections = payload.hidden;
-      applyHomeSections();
-      return revealedSections(previous, hiddenSections);
-    }
-  } catch {
-    // 設定を読めなくても、手元の設定（なければ全部表示）のまま続ける。
-  }
-  document.documentElement.dataset.homeReady = "";
-  return [];
-}
-
-async function saveHomeSettings(next) {
-  const previous = hiddenSections;
-  hiddenSections = next;
-  applyHomeSections();
-  loadHome(revealedSections(previous, next));
-  setHomeSettingsMessage();
-  try {
-    const response = await fetch("/api/home-settings", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json", "X-Dashboard-Action": "home-settings-update" },
-      body: JSON.stringify({ hidden: next }),
-    });
-    const payload = await readApiJson(response);
-    if (!response.ok) throw new Error(payload.error || "保存できませんでした。");
-  } catch (error) {
-    hiddenSections = previous;
-    applyHomeSections();
-    renderHomeSettings();
-    setHomeSettingsMessage(error instanceof Error ? error.message : "保存できませんでした。", true);
-  }
-}
-
-function toggleHomeSettings(open) {
-  els.homeSettingsModal.hidden = !open;
-  if (open) {
-    setHomeSettingsMessage();
-    renderHomeSettings();
-    els.homeSettingsList.querySelector("input")?.focus();
-  } else {
-    els.homeSettingsButton.focus();
-  }
-}
-els.homeSettingsButton.addEventListener("click", () => toggleHomeSettings(true));
-els.homeSettingsClose.addEventListener("click", () => toggleHomeSettings(false));
-els.homeSettingsBackdrop.addEventListener("click", () => toggleHomeSettings(false));
-els.homeSettingsList.addEventListener("change", () => {
-  const hidden = [...els.homeSettingsList.querySelectorAll("input[data-home-key]")]
-    .filter((input) => !input.checked).map((input) => input.dataset.homeKey);
-  void saveHomeSettings(hidden);
-});
 
 // A sleeping tab must never label yesterday's answers as today's achievements.
 let displayedDay = jstToday();
@@ -776,60 +537,13 @@ els.inboxList.addEventListener("click", (event) => {
   const button = event.target.closest("[data-inbox-skip]");
   if (button && !button.disabled) void skipInbox(Number(button.dataset.inboxSkip), button);
 });
-els.manageFocusButton.addEventListener("click", () => openFocusModal());
-els.focusList.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-focus-open]");
-  if (button) openFocusModal(Number(button.dataset.focusOpen));
-});
-els.closeFocusButton.addEventListener("click", closeFocusModal);
-els.focusModalBackdrop.addEventListener("click", closeFocusModal);
-els.focusManageList.addEventListener("submit", async (event) => {
-  const form = event.target.closest(".focus-editor");
-  if (!form) return;
-  event.preventDefault();
-  setFocusMessage();
-  form.querySelectorAll("button, input, textarea").forEach((control) => { control.disabled = true; });
-  try {
-    await saveFocusForm(form);
-    await loadFocusManagement("保存しました。");
-  } catch (error) {
-    setFocusMessage(error instanceof Error ? error.message : "Focusを更新できませんでした。", true);
-    form.querySelectorAll("button, input, textarea").forEach((control) => { control.disabled = false; });
-  }
-});
-els.focusManageList.addEventListener("click", async (event) => {
-  const button = event.target.closest("[data-focus-action]");
-  const form = button?.closest(".focus-editor");
-  if (!button || !form) return;
-  const action = button.dataset.focusAction;
-  const id = Number(form.dataset.focusId);
-  setFocusMessage();
-  button.disabled = true;
-  try {
-    if (action === "up" || action === "down") {
-      await reorderFocus(id, action);
-      await loadFocusManagement("並び順を更新しました。");
-    } else if (action === "swap") {
-      const archiveId = Number(form.elements.swapTarget?.value);
-      if (!archiveId) throw new Error("入れ替える表示中Focusを選んでください。");
-      await focusApi("focus-swap", { activateId: id, archiveId });
-      await loadFocusManagement("入れ替えて表示しました。外したFocusは表示解除中に残ります。");
-    } else {
-      await saveFocusForm(form, action === "activate" ? "active" : "archived");
-      await loadFocusManagement(action === "activate" ? "Focusに再表示しました。" : "表示から外しました。");
-    }
-  } catch (error) {
-    setFocusMessage(error instanceof Error ? error.message : "Focusを更新できませんでした。", true);
-    button.disabled = false;
-  }
-});
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape" || today.isOpen()) return;
   if (els.quickAddMenu.open) {
     els.quickAddMenu.removeAttribute("open");
     els.quickAddMenu.querySelector("summary").focus();
-  } else if (!els.homeSettingsModal.hidden) toggleHomeSettings(false);
-  else if (!els.focusModal.hidden) closeFocusModal();
+  } else if (homeSettings.isOpen()) homeSettings.close();
+  else if (focusPanel.isOpen()) focusPanel.close();
 });
 document.addEventListener("click", (event) => {
   if (!els.quickAddMenu.contains(event.target)) els.quickAddMenu.removeAttribute("open");
@@ -839,9 +553,9 @@ setupFolds();
 // この端末に前回の設定があれば、それを使ってすぐ読み始める。なければ設定を先に読み、非表示の欄は読まない。
 if ("homeReady" in document.documentElement.dataset) {
   loadHome();
-  void loadHomeSettings().then((revealed) => { if (revealed.length) loadHome(revealed); });
+  void homeSettings.load().then((revealed) => { if (revealed.length) loadHome(revealed); });
 } else {
-  void loadHomeSettings().then(() => loadHome());
+  void homeSettings.load().then(() => loadHome());
 }
 
 if ("serviceWorker" in navigator) {

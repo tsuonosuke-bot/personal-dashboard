@@ -30,23 +30,6 @@ export interface InboxRow {
   created_at?: unknown;
 }
 
-export interface WantRow {
-  id?: unknown;
-  content?: unknown;
-  status?: unknown;
-  type?: unknown;
-  revisit_on?: unknown;
-  created_at?: unknown;
-}
-
-export interface ProjectRow {
-  status?: unknown;
-}
-
-export interface WritingRow {
-  status?: unknown;
-}
-
 export interface ExpenseRow {
   id?: unknown;
   transaction_date?: unknown;
@@ -137,14 +120,6 @@ const FULL_AVAILABILITY: HubAvailability = {
   journalTrend: true,
   habits: true,
 };
-
-interface HabitOverview {
-  summary: {
-    active: number;
-    completedToday: number;
-    remainingToday: number;
-  };
-}
 
 export class HubError extends Error {
   code: string;
@@ -303,10 +278,6 @@ export function emptyJournalMoments(now: Date): JournalMoment[] {
   return journalTargets(now).map((target) => ({ ...target, entry: null }));
 }
 
-function monthKey(value: string | null): string {
-  return value?.slice(0, 7) || "";
-}
-
 function jstPlainDate(value: string | null): string | null {
   if (!value) return null;
   const parsed = new Date(value);
@@ -318,7 +289,8 @@ function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
-function normalizeKnowledge(rows: KnowledgeRow[], today: string) {
+/** 今見るナレッジの候補を選ぶ。件数（期限・苦手）はKnowledgeの集計を使い、ここでは数えない。 */
+function selectKnowledge(rows: KnowledgeRow[], today: string) {
   const items = rows
     .filter((row) => row.archived !== true)
     .map((row) => {
@@ -363,36 +335,58 @@ function normalizeKnowledge(rows: KnowledgeRow[], today: string) {
   byNewest.slice(0, 3).forEach((item) => add(item, "new"));
   byNewest.forEach((item) => add(item, "new"));
 
-  return {
-    dueCount: byDue.length,
-    weakCount: byWeakness.length,
-    items: selected,
-  };
+  return selected;
 }
 
-export function normalizeHub(
-  inboxRows: InboxRow[],
-  wantRows: WantRow[],
-  expenseRows: ExpenseRow[],
-  knowledgeRows: KnowledgeRow[],
-  _env: HubEnv = {},
-  now = new Date(),
-  availability: HubAvailability = FULL_AVAILABILITY,
-  journalMoments: JournalMoment[] = emptyJournalMoments(now),
-  habitOverview: HabitOverview | null = null,
-  focusRows: FocusRow[] = [],
-  reviewStatus: KnowledgeReviewStatus | null = null,
-  projectRows: ProjectRow[] = [],
-  writingRows: WritingRow[] = [],
-  journalTrend: JournalTrend = normalizeJournalTrend([], now),
-  reviewBatches: ReviewBatchesStatus | null = null,
-  databaseUsage: DatabaseUsage | null = null,
-) {
-  const { today, year, month } = jstDateParts(now);
-  const currentMonth = `${year}-${String(month + 1).padStart(2, "0")}`;
-  const previousDate = new Date(Date.UTC(year, month - 1, 1));
-  const previousMonth = `${previousDate.getUTCFullYear()}-${String(previousDate.getUTCMonth() + 1).padStart(2, "0")}`;
-  const pendingInbox = inboxRows
+/**
+ * 取得元の集計（RPC・各ダッシュボードのhub-summary）から入れる件数。行からは数えない。
+ * 取得できなかった件数は入れない（nullのまま）。
+ */
+export interface HubCounts {
+  pendingInbox: number;
+  activeWants: number;
+  untriagedWants: number;
+  activeProjects: number;
+  writingIdeas: number;
+  currentMonthSpend: number;
+  previousMonthSpend: number;
+  /** 先月の同じ日までの支出。古いFinanceの関数では欠ける。 */
+  previousMonthToDateSpend: number;
+  /** 未分類（97_未分類）の明細の件数。古いFinanceの関数では欠ける。 */
+  unclassifiedExpenses: number;
+  dueKnowledge: number;
+  weakKnowledge: number;
+  /** 今日の回答数。Knowledgeが今日（JST）の値として返したときだけ入れる。 */
+  knowledgeAnsweredToday: number;
+  knowledgeAnsweredOn: string;
+}
+
+export interface HubInput {
+  now?: Date;
+  availability?: HubAvailability;
+  counts?: Partial<HubCounts>;
+  /** 未整理Inboxのプレビュー（古い順に最大3件を出す）。 */
+  inboxRows?: InboxRow[];
+  /** 最近の支出（新しい順に最大5件を出す）。 */
+  expenseRows?: ExpenseRow[];
+  /** 今見るナレッジの候補。 */
+  knowledgeRows?: KnowledgeRow[];
+  focusRows?: FocusRow[];
+  reviewStatus?: KnowledgeReviewStatus | null;
+  journalMoments?: JournalMoment[];
+  journalTrend?: JournalTrend;
+  reviewBatches?: ReviewBatchesStatus | null;
+  databaseUsage?: DatabaseUsage | null;
+}
+
+export function normalizeHub(input: HubInput = {}) {
+  const now = input.now ?? new Date();
+  const availability = input.availability ?? FULL_AVAILABILITY;
+  const counts = input.counts ?? {};
+  const reviewStatus = input.reviewStatus ?? null;
+  const { today } = jstDateParts(now);
+  const count = <K extends keyof HubCounts>(available: boolean, key: K): HubCounts[K] | null => (available ? counts[key] ?? null : null);
+  const pendingInbox = (input.inboxRows ?? [])
     .map((row) => {
       const id = integer(row.id);
       const createdAt = date(row.created_at);
@@ -408,24 +402,10 @@ export function normalizeHub(
     })
     .filter((item) => item.status === "pending")
     .sort((left, right) => (left.createdAt || "9999").localeCompare(right.createdAt || "9999") || (left.id ?? 0) - (right.id ?? 0));
-  const wants = wantRows.map((row) => {
-    return {
-      status: text(row.status).toLowerCase(),
-      type: text(row.type).toLowerCase() || "want",
-      revisitOn: plainDate(row.revisit_on),
-    };
-  });
-  const activeWants = wants
-    .filter((want) => want.status === "active");
-  // 未整理は再訪日が来たWantだけ。再訪日の無いWantはバックログなので数えない。
-  const untriagedWants = activeWants
-    .filter((want) => want.type !== "wish" && want.revisitOn !== null && want.revisitOn <= today);
-  const focus = normalizeFocusRows(focusRows)
+  const focus = normalizeFocusRows(input.focusRows ?? [])
     .filter((item) => item.status === "active")
     .slice(0, FOCUS_LIMIT);
-  const activeProjects = projectRows.filter((row) => ["active", "waiting", "on_hold"].includes(text(row.status).toLowerCase()));
-  const writingIdeas = writingRows.filter((row) => text(row.status).toLowerCase() === "candidate");
-  const expenses = expenseRows.map((row) => ({
+  const expenses = (input.expenseRows ?? []).map((row) => ({
     id: integer(row.id),
     transactionDate: typeof row.transaction_date === "string" ? row.transaction_date : null,
     amount: number(row.amount),
@@ -434,13 +414,7 @@ export function normalizeHub(
     payer: text(row.payer) || null,
     createdAt: date(row.created_at),
   }));
-  const currentSpend = expenses
-    .filter((item) => monthKey(item.transactionDate) === currentMonth && item.amount > 0 && !item.category.startsWith("80_"))
-    .reduce((sum, item) => sum + item.amount, 0);
-  const previousSpend = expenses
-    .filter((item) => monthKey(item.transactionDate) === previousMonth && item.amount > 0 && !item.category.startsWith("80_"))
-    .reduce((sum, item) => sum + item.amount, 0);
-  const knowledge = normalizeKnowledge(knowledgeRows, today);
+  const knowledge = selectKnowledge(input.knowledgeRows ?? [], today);
   const unavailable = (Object.entries(availability) as Array<[keyof HubAvailability, boolean]>)
     .filter(([, available]) => !available)
     .map(([name]) => name);
@@ -457,18 +431,19 @@ export function normalizeHub(
       knowledge: "/knowledge/",
       knowledgeReview: "/knowledge/?view=quiz&mode=daily",
       knowledgeLog: "/knowledge/?view=log",
+      // Habitsは廃止した（#363）。応答の形を保つため残す（/habits/ は廃止の案内を出す）。
       habits: "/habits/",
     },
     summary: {
-      currentMonthSpend: availability.expenses ? currentSpend : null,
-      previousMonthSpend: availability.expenses ? previousSpend : null,
-      // 先月の同じ日までの支出と、未分類（97_未分類）の明細の件数。Financeの集計から入れる。取得できなければnull。
-      previousMonthToDateSpend: null as number | null,
-      unclassifiedExpenses: null as number | null,
-      pendingInbox: availability.inbox ? pendingInbox.length : null,
-      dueKnowledge: availability.knowledge ? knowledge.dueCount : null,
-      knowledgeAnsweredToday: null as number | null,
-      knowledgeAnsweredOn: null as string | null,
+      currentMonthSpend: count(availability.expenses, "currentMonthSpend"),
+      previousMonthSpend: count(availability.expenses, "previousMonthSpend"),
+      // 先月の同じ日までの支出と、未分類（97_未分類）の明細の件数。取得できなければnull。
+      previousMonthToDateSpend: count(availability.expenses, "previousMonthToDateSpend"),
+      unclassifiedExpenses: count(availability.expenses, "unclassifiedExpenses"),
+      pendingInbox: count(availability.inbox, "pendingInbox"),
+      dueKnowledge: count(availability.knowledge, "dueKnowledge"),
+      knowledgeAnsweredToday: count(availability.knowledge, "knowledgeAnsweredToday"),
+      knowledgeAnsweredOn: count(availability.knowledge, "knowledgeAnsweredOn"),
       // 問題キューの件数。すぐ解ける問題（期限が来た出題待ち）を主に、採点待ちと未確認の採点結果を添える。
       reviewReadyDue: availability.knowledge ? queueCount(reviewStatus?.ready_due) : null,
       reviewWaitingGrading: availability.knowledge ? queueCount(reviewStatus?.waiting_grading) : null,
@@ -476,27 +451,28 @@ export function normalizeHub(
       reviewUnconfirmed: availability.knowledge ? queueCount(reviewStatus?.unconfirmed_results) : null,
       reviewGenerationHeld: availability.knowledge ? queueCount(reviewStatus?.generation_held) : null,
       // 生成・採点バッチの警告（全体の失敗が続く・成功が途絶える・cronが止まる）。取得できなければnull。
-      reviewBatchAlerts: reviewBatches ? reviewBatches.alerts : null,
+      reviewBatchAlerts: input.reviewBatches ? input.reviewBatches.alerts : null,
       // SupabaseのDB容量が逼迫しているときの警告。取得できない・余裕があるときはnull。
-      databaseAlert: databaseUsage?.alert ?? null,
-      weakKnowledge: availability.knowledge ? knowledge.weakCount : null,
-      activeWants: availability.wants ? activeWants.length : null,
-      untriagedWants: availability.wants ? untriagedWants.length : null,
-      activeProjects: availability.projects ? activeProjects.length : null,
-      writingIdeas: availability.writing ? writingIdeas.length : null,
-      activeHabits: availability.habits !== false && habitOverview ? habitOverview.summary.active : null,
-      completedHabitsToday: availability.habits !== false && habitOverview ? habitOverview.summary.completedToday : null,
-      remainingHabitsToday: availability.habits !== false && habitOverview ? habitOverview.summary.remainingToday : null,
+      databaseAlert: input.databaseUsage?.alert ?? null,
+      weakKnowledge: count(availability.knowledge, "weakKnowledge"),
+      activeWants: count(availability.wants, "activeWants"),
+      untriagedWants: count(availability.wants, "untriagedWants"),
+      activeProjects: count(availability.projects, "activeProjects"),
+      writingIdeas: count(availability.writing, "writingIdeas"),
+      // Habitsは廃止した（#363）。応答の形を保つため常にnull。
+      activeHabits: null as number | null,
+      completedHabitsToday: null as number | null,
+      remainingHabitsToday: null as number | null,
       activeFocus: availability.focus ? focus.length : null,
     },
     recentExpenses: expenses
       .sort((left, right) => (right.transactionDate || "").localeCompare(left.transactionDate || "") || (right.id ?? 0) - (left.id ?? 0))
       .slice(0, 5),
-    knowledge: knowledge.items,
+    knowledge,
     inbox: pendingInbox.slice(0, 3),
     focus,
-    journalMoments,
-    journalTrend,
+    journalMoments: input.journalMoments ?? emptyJournalMoments(now),
+    journalTrend: input.journalTrend ?? normalizeJournalTrend([], now),
     selection: {
       knowledge: "苦手を最大2件、復習期限、新規ナレッジの順で重複を除いて選定",
       inbox: "未整理のInboxを古い順で最大3件表示",
@@ -504,11 +480,4 @@ export function normalizeHub(
       journal: "各基準日以前で最も近いdaily_journalを選定",
     },
   };
-}
-
-/** Hubが使う支出（今月・先月の合計と最近の5件）に必要な、先月1日（JST）。全期間は取らない。 */
-export function expenseWindowStart(now: Date): string {
-  const { year, month } = jstDateParts(now);
-  const start = new Date(Date.UTC(year, month - 1, 1));
-  return `${start.getUTCFullYear()}-${String(start.getUTCMonth() + 1).padStart(2, "0")}-01`;
 }
