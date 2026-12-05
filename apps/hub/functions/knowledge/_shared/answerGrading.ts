@@ -139,6 +139,12 @@ const SYSTEM_PROMPT = `あなたはナレッジDBの復習クイズの採点者�
   または explanation で「一致している」と認める回答に、3未満を付けてはならない。設問が曖昧・不備で
   正解の判断が割れるときも、user_answer が correct_answer と合っているなら正解（3以上）にする。
 - 核心を外していれば、部分的に合っていても2以下。
+- verdict と quality と explanation は必ず同じ結論にする。question に答えられていて explanation で
+  「正解」「合っています」と述べるなら quality は3以上、verdict は「正解」。部分的にしか答えられて
+  いないときだけ quality 2・「部分正解」、外していれば quality 0〜1・「不正解」。講評で正解と認めながら
+  quality を2以下にしない（サーバーは矛盾した採点を捨てて再採点する）。
+- 大文字小文字、文頭の大文字化、文末のピリオドの有無、短縮形（We've）と開いた形（We have）の違いは
+  表記の揺れであり、それだけで減点しない。意味と文法が合っていれば、これらの違いがあっても正解。
 - 減点するなら、user_answer の該当箇所を answer_quotes に引用して根拠を示す。引用できない
   （回答にそう書かれていない）指摘は減点理由にしない。
 - 正解や explanation に載っている表現をユーザーが使っているなら、それを不正確として扱わない。
@@ -196,12 +202,13 @@ const GRADE_TOOL = {
           properties: {
             id: { type: "string" },
             answer_quotes: { type: "array", items: { type: "string" }, maxItems: 3 },
+            verdict: { type: "string", enum: ["正解", "部分正解", "不正解"] },
             quality: { type: "integer", minimum: 0, maximum: 5 },
             correct_answer: { type: "string" },
             explanation: { type: "string" },
             note: { type: "string" },
           },
-          required: ["id", "answer_quotes", "quality", "correct_answer", "explanation", "note"],
+          required: ["id", "answer_quotes", "verdict", "quality", "correct_answer", "explanation", "note"],
         },
       },
     },
@@ -315,10 +322,12 @@ export async function requestGrades(
   for (const entry of grades) {
     if (typeof entry !== "object" || entry === null) continue;
     const {
-      id, quality, correct_answer, explanation, note, answer_quotes,
+      id, quality, verdict, correct_answer, explanation, note, answer_quotes,
     } = entry as Record<string, unknown>;
     if (typeof id !== "string" || !answerById.has(id) || byId.has(id)) continue;
     if (typeof quality !== "number" || !Number.isInteger(quality) || quality < 0 || quality > 5) continue;
+    // 講評は正解と認めているのにq値が2以下、のような食い違いは記録せず再採点させる。
+    if (verdict !== verdictForQuality(quality)) continue;
     if (
       typeof correct_answer !== "string" || !correct_answer.trim() || correct_answer.length > 4_000
       || typeof explanation !== "string" || !explanation.trim() || explanation.length > 8_000

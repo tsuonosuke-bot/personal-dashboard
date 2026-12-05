@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { gradeAnswers, MAX_RETRY_WAIT_MS, type GradingAnswer } from "../../hub/functions/knowledge/_shared/answerGrading.ts";
+import { gradeAnswers, MAX_RETRY_WAIT_MS, verdictForQuality, type GradingAnswer } from "../../hub/functions/knowledge/_shared/answerGrading.ts";
 import {
   allowedFormats,
   generateQuestions,
@@ -155,7 +155,7 @@ test("無回答と「わからない」はAIを呼ばずにq0で採点する", a
 
 test("回答に無い引用を返した採点は捨て、未採点分だけを再採点する", async () => {
   const grade = (id: string, quote: string, quality = 4) => ({
-    id, answer_quotes: [quote], quality, correct_answer: "サイロ化", explanation: "講評", note: "メモ",
+    id, answer_quotes: [quote], verdict: verdictForQuality(quality), quality, correct_answer: "サイロ化", explanation: "講評", note: "メモ",
   });
   await withAi([
     () => aiJson({ grades: [grade("1", "サイロ化"), grade("2", "書いていない語句")] }),
@@ -173,9 +173,9 @@ test("回答に無い引用を返した採点は捨て、未採点分だけを�
 });
 
 test("一括の再採点でも残った項目は1問ずつ再採点し、それでも駄目な項目だけを失敗にする", async () => {
-  const bad = { id: "2", answer_quotes: ["無い語句"], quality: 4, correct_answer: "c", explanation: "e", note: "n" };
+  const bad = { id: "2", answer_quotes: ["無い語句"], verdict: "正解", quality: 4, correct_answer: "c", explanation: "e", note: "n" };
   await withAi([
-    () => aiJson({ grades: [{ id: "1", answer_quotes: ["サイロ化"], quality: 5, correct_answer: "c", explanation: "e", note: "n" }, bad] }),
+    () => aiJson({ grades: [{ id: "1", answer_quotes: ["サイロ化"], verdict: "正解", quality: 5, correct_answer: "c", explanation: "e", note: "n" }, bad] }),
     () => aiJson({ grades: [bad] }),
     () => aiJson({ grades: [bad] }),
   ], async (bodies) => {
@@ -192,8 +192,8 @@ test("四択は出題時の正解との照合をAIの評価より優先する", 
     format: "四択", choices: ["a", "b", "c", "d"], choiceIsCorrect: correct, answer: correct ? "b" : "c",
   });
   await withAi([() => aiJson({ grades: [
-    { id: "1", answer_quotes: ["b"], quality: 2, correct_answer: "b", explanation: "e", note: "n" },
-    { id: "2", answer_quotes: ["c"], quality: 4, correct_answer: "b", explanation: "e", note: "n" },
+    { id: "1", answer_quotes: ["b"], verdict: "部分正解", quality: 2, correct_answer: "b", explanation: "e", note: "n" },
+    { id: "2", answer_quotes: ["c"], verdict: "正解", quality: 4, correct_answer: "b", explanation: "e", note: "n" },
   ] })], async () => {
     const result = await gradeAnswers(env, [choiceAnswer("1", true), choiceAnswer("2", false)]);
     assert.equal(result.grades.get("1")?.quality, 4);
@@ -209,7 +209,7 @@ test("設問の誤った語数指定に従った1語差の回答は、知識不�
     answer: "before you knew",
   });
   await withAi([() => aiJson({ grades: [
-    { id: "1", answer_quotes: ["before you knew"], quality: 2, correct_answer: "before you knew it", explanation: "e", note: "n" },
+    { id: "1", answer_quotes: ["before you knew"], verdict: "部分正解", quality: 2, correct_answer: "before you knew it", explanation: "e", note: "n" },
   ] })], async () => {
     const result = await gradeAnswers(env, [english]);
     assert.equal(result.grades.get("1")?.quality, 4);
@@ -254,7 +254,7 @@ test("一時障害は上限付きの待機のあと全体を1回だけ再依頼�
 });
 
 test("一時障害から再依頼で復旧したら、正常な項目は個別に再採点しない", async () => {
-  const ok = (id: string) => ({ id, answer_quotes: ["サイロ化"], quality: 5, correct_answer: "c", explanation: "e", note: "n" });
+  const ok = (id: string) => ({ id, answer_quotes: ["サイロ化"], verdict: "正解", quality: 5, correct_answer: "c", explanation: "e", note: "n" });
   await withAi([
     () => new Response("{}", { status: 529 }),
     () => aiJson({ grades: [ok("1"), ok("2")] }),
@@ -267,7 +267,7 @@ test("一時障害から再依頼で復旧したら、正常な項目は個別�
 });
 
 test("個別の再採点が失敗したら、残りの項目へ呼び出しを続けない", async () => {
-  const bad = (id: string) => ({ id, answer_quotes: ["無い語句"], quality: 4, correct_answer: "c", explanation: "e", note: "n" });
+  const bad = (id: string) => ({ id, answer_quotes: ["無い語句"], verdict: "正解", quality: 4, correct_answer: "c", explanation: "e", note: "n" });
   await withAi([
     () => aiJson({ grades: [bad("1"), bad("2"), bad("3")] }),
     () => aiJson({ grades: [bad("1"), bad("2"), bad("3")] }),
@@ -349,4 +349,19 @@ test("一問一答で2つ以上の語句を答えさせる問題文は採用し�
     "支配の3類型のうち、伝統的支配・合法的支配と並ぶもう1つは？",
   ];
   for (const question of single) assert.equal(asksMultipleAnswers(question, "一問一答"), false, question);
+});
+
+test("講評は正解でもq値が2以下の矛盾した採点は捨て、再採点させる", async () => {
+  const grade = (verdict: string, quality: number) => ({
+    id: "1", answer_quotes: ["サイロ化"], verdict, quality, correct_answer: "サイロ化", explanation: "正解です。", note: "メモ",
+  });
+  await withAi([
+    () => aiJson({ grades: [grade("正解", 2)] }),
+    () => aiJson({ grades: [grade("正解", 4)] }),
+  ], async (bodies) => {
+    const result = await gradeAnswers(env, [answer("1")]);
+    assert.equal(bodies.length, 2);
+    assert.equal(result.grades.get("1")?.quality, 4);
+    assert.equal(result.grades.get("1")?.verdict, "正解");
+  });
 });
