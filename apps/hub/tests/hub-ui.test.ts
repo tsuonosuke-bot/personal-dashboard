@@ -262,6 +262,13 @@ test("Compass asks AI only on explicit action and sends suggestions through huma
   assert.match(script, /role="status">未保存 · 案を選んで、内容を確認してください/);
 });
 
+test("振り分けの補足は出典の種類に合わせ、行動元を knowledge undefined にしない（#387）", async () => {
+  const script = await readCompassScript();
+
+  assert.match(script, /const detail = initial\.detail \?\? \(inboxSource\?\.routeDetail \?\? ""\);/);
+  assert.doesNotMatch(script, /knowledge \$\{inboxSource\.knowledgeId\}/);
+});
+
 test("Compass closes actionable Inbox and Wants with conflict-safe updates", async () => {
   const script = await readCompassScript();
 
