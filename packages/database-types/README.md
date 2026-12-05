@@ -1,21 +1,20 @@
 # Database types
 
-`database.types.ts` is Supabase's generated schema metadata, regenerated from the
-production database on 2026-10-27 (JST) with the official Supabase CLI 2.117.0,
-after applying the four reviewed migrations for Issues #304–#308. The trusted
-[apply run](https://github.com/tsuonosuke-bot/personal-dashboard/actions/runs/40444913621)
-verified migration history, permissions and preservation of existing data; the
-[export run](https://github.com/tsuonosuke-bot/personal-dashboard/actions/runs/40445334076)
-generated this snapshot from that applied schema.
-The export includes `public,graphql_public`; it contains no data rows or credentials.
+`database.types.ts` is Supabase's generated schema metadata, regenerated in full
+from the production database on 2026-12-05 (JST) with the Management API's
+[Generate TypeScript types](https://supabase.com/docs/reference/api/v1-generate-typescript-types)
+generator, the same server-side generator `scripts/database-types.mjs` calls.
+That output covers `public`, so the unchanged `graphql_public` block was kept from
+the previous snapshot (CLI 2.117.0, 2026-10-27). It contains no data rows or credentials.
 It is imported with `import type`; the generated runtime `Constants` is unused.
 
-On 2026-11-29/30 (UTC) the objects of Knowledge's `20261129140800_review_targets`
-and `20261130004200_knowledge_split` (tables `review_targets`, `knowledge_splits`
-and their functions) were added by hand in the generator's format after those
-migrations were applied, because no management token was
-available in that session. Other changes applied to production that day are not
-in this file. Replace it with a full regeneration when one is next run.
+The server-side generator is newer than CLI 2.117.0, so it writes
+`ComputedFields`, `NonNullable<Json>` for `not null` json columns,
+`never` for generated columns in `Insert`/`Update`, and
+`Args: Record<PropertyKey, never>` for functions without arguments.
+Keep that form instead of reformatting it, so the next regeneration shows only
+schema changes. Production also has `knowledge_schedule_backup_20261115`, a backup
+table created outside migrations; it appears here because it exists.
 
 Regenerate after applying a reviewed migration to the intended database:
 
