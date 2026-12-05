@@ -84,7 +84,7 @@ test("Hub keeps every destination in one compact row and readable text on mobile
   const css = await readFile(new URL("../public/hub.css", import.meta.url), "utf8");
 
   assert.match(css, /@media \(max-width: 620px\)/);
-  assert.match(css, /\.app-row \{ display: grid; grid-template-columns: repeat\(4, minmax\(0, 1fr\)\) auto repeat\(2, minmax\(0, 1fr\)\) auto;/);
+  assert.match(css, /\.app-row \{ display: grid; grid-template-columns: repeat\(7, minmax\(0, auto\)\); justify-content: space-between;/);
   assert.match(css, /\.app-row \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); \}/);
   assert.match(css, /\.projects-pill \{ --accent: var\(--project\); --soft: var\(--project-soft\); \}/);
   assert.match(css, /\.finance-pill \{ --accent: var\(--blue\); --soft: var\(--blue-soft\); \}/);
