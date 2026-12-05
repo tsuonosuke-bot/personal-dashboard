@@ -83,8 +83,8 @@ main { width: min(1240px, calc(100% - 32px)); margin: 0 auto; }
 .context-strip small { font-size: 12px; }
 
 /* アプリ一覧は「今日やること」の下に置く件数の行。枠や背景は付けず、区切り線だけで並べる */
-/* 件数を持たないSF6（5列目）と接続状態（8列目）は名前の幅だけにして、件数の列に幅を回す */
-.app-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto repeat(2, minmax(0, 1fr)) auto; gap: 0 14px; margin-bottom: 18px; border-top: 1px solid var(--divider); border-bottom: 1px solid var(--divider); }
+/* 広い幅では7項目をそれぞれ中身の幅にして、間隔を均等にする。件数は隣の名前と紛れないよう、自分の名前のすぐ右に置く */
+.app-row { display: grid; grid-template-columns: repeat(7, minmax(0, auto)); justify-content: space-between; gap: 0 14px; margin-bottom: 18px; border-top: 1px solid var(--divider); border-bottom: 1px solid var(--divider); }
 .app-pill { --accent: var(--green); --soft: var(--green-soft); min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 6px 0; color: var(--ink); text-decoration: none; transition: border-color .18s ease; }
 .app-pill:hover b { color: var(--accent); }
 .app-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -92,7 +92,7 @@ main { width: min(1240px, calc(100% - 32px)); margin: 0 auto; }
 .app-pill b { flex: none; font-size: 13px; white-space: nowrap; }
 .sf6-pill { --accent: #b3203d; }
 .status-pill { --accent: #52645a; }
-.app-pill small { min-width: 0; margin-left: auto; overflow: hidden; color: var(--accent); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.app-pill small { min-width: 0; overflow: hidden; color: var(--accent); font-size: 12px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .projects-pill { --accent: var(--project); --soft: var(--project-soft); }
 .writing-pill { --accent: var(--plum); --soft: var(--plum-soft); }
 .habits-pill { --accent: var(--habit); --soft: var(--habit-soft); }
@@ -108,7 +108,7 @@ main { width: min(1240px, calc(100% - 32px)); margin: 0 auto; }
 .today-all-done { display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 12px 14px; border-radius: var(--radius); background: var(--green-soft); color: var(--green); font-size: 13px; font-weight: 600; }
 .today-all-done > span { font-size: 20px; }
 .today-all-done small { display: block; margin-top: 2px; font-size: 12px; font-weight: 600; }
-.today-grid { display: grid; grid-template-columns: 1.2fr 1fr 1.2fr; }
+.today-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .today-sec { min-width: 0; padding: 14px 16px 6px; }
 .today-sec:first-child { padding-left: 0; }
 .today-sec:last-child { padding-right: 0; }
