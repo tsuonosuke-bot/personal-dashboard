@@ -190,9 +190,9 @@ function renderRouteForm(item, intent, destination, initial = {}, origin = initi
   if (!destinationMeta) return renderDestinationStep(item, intent);
   const defaultTitle = splitInboxSource(item.content).body.slice(0, 240);
   const title = initial.title ?? defaultTitle;
-  // 深掘りから来たInboxは、本文から外した出典を補足に残す（Issueやナレッジから元のカードを辿れるように）。
+  // 深掘り・示唆の行動から来たInboxは、本文から外した出典を補足に残す（Issueやナレッジから元を辿れるように）。
   const inboxSource = state.triageSource === "inbox" ? splitInboxSource(item.content).source : null;
-  const detail = initial.detail ?? (inboxSource ? `深掘り元: ${inboxSource.label}（knowledge ${inboxSource.knowledgeId}）` : "");
+  const detail = initial.detail ?? (inboxSource?.routeDetail ?? "");
   const cadence = initial.cadence ?? "daily";
   const calendar = initial.calendar ?? {
     allDay: true,
