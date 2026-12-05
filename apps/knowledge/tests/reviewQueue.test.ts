@@ -488,7 +488,7 @@ test("四択はAIを呼ばずに採点し、自由記述はAIで採点して回�
       assert.deepEqual(items.map((item) => item.id), ["102"]);
       return aiJson({
         grades: [{
-          id: "102", answer_quotes: ["たこつぼ化"], quality: 4,
+          id: "102", answer_quotes: ["たこつぼ化"], verdict: "正解", quality: 4,
           correct_answer: "サイロ化", explanation: "ほぼ同じ意味の言い換えです。", note: "たこつぼ化と答えた。",
         }],
       });
@@ -1181,7 +1181,7 @@ const CHOICE_ANSWER = {
 };
 const K2_FACT = { id: K2, title: "サイロ化", explanation: "組織が分断される", category: "ビジネス", tags: [], archived: false };
 const GOOD_GRADE = {
-  id: "102", answer_quotes: ["たこつぼ化"], quality: 4,
+  id: "102", answer_quotes: ["たこつぼ化"], verdict: "正解", quality: 4,
   correct_answer: "サイロ化", explanation: "ほぼ同じ意味の言い換えです。", note: "たこつぼ化と答えた。",
 };
 
@@ -1376,7 +1376,7 @@ test("手動実行でも終わった採点バッチを取り込み、欠けた�
       assert.deepEqual(aiItems(body).map((item) => item.id), ["103"]);
       return aiJson({
         grades: [{
-          id: "103", answer_quotes: ["集中戦略"], quality: 4,
+          id: "103", answer_quotes: ["集中戦略"], verdict: "正解", quality: 4,
           correct_answer: "選択と集中", explanation: "言い換えとして通ります。", note: "集中戦略と答えた。",
         }],
       });
@@ -1460,7 +1460,7 @@ test("採点の途中で失敗しても、それまでに記録した再学習�
     pending: (kind) => (kind === "grade" ? [pendingGradeBatch()] : []),
     batch: batchApi({
       ended: true,
-      results: () => batchResultLines([{ customId: "grade", value: { grades: [{ ...GOOD_GRADE, quality: 1 }] } }]),
+      results: () => batchResultLines([{ customId: "grade", value: { grades: [{ ...GOOD_GRADE, verdict: "不正解", quality: 1 }] } }]),
     }),
   }, async () => {
     const body = await (await gradeRoute({ request: cronRequest("/knowledge/api/review-batch/grade"), env })).json() as {
